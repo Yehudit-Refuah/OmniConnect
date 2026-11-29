@@ -111,7 +111,7 @@ def answer_event(event: CallEvent, call: Call) -> CallAnswer:
         if checked is None:
             return CallAnswer(action="skip", reason="visit_not_pending")
         _checked_calls[call.attempt_id] = checked  # the conversation reads only these visits
-    return CallAnswer(action="dial")
+        return CallAnswer(action="dial")
     if event.event == "answered":
            return flow.start(call)
     if event.event == "voicemail":

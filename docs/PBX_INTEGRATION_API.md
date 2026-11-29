@@ -1,6 +1,6 @@
 # OmniConnect ↔ PBX Integration: Appointment Confirmation Calls
 
-**API version:** v1, **draft 0.3 for review** (2026-11-23)
+**API version:** v1, **draft 0.4 for review** (2026-11-29)
 **OmniConnect contact:** ygarbuz@refuahhealth.org
 **Audience:** the PBX / telephony team
 
@@ -160,7 +160,7 @@ In words:
 | `attempt_number` | integer | 1 for the first try, 2 and 3 for retries. |
 | `call_type` | string | `day_prior_confirmation` (later also `same_day_reminder`). |
 | `phone` | string | Number to dial (E.164). **Dial only this number.** |
-| `language` | string | Language of the text the API will send (`en-US` / `es-US`). Use a matching text-to-speech voice. |
+| `language` | string | Language the call starts in (`en-US` / `es-US`). The patient can switch during the call, so always use the `language` of each POST answer. |
 | `operator_extension` | string | Extension to transfer to **if the API cannot be reached** during the call (see §6). In normal operation the API also sends the transfer extension in its answers. |
 | `do_not_call_after` | date-time | **Do not start dialing after this time.** For example Friday 12:00 PM before Shabbat, or the end of calling hours. |
 | `patients[]` | array | One or more patients on this call. A family can be grouped into one call. |
@@ -169,7 +169,7 @@ In words:
 | `appointments[]` | array | The patient's appointments covered by this call (usually one; one patient can have two on the same day). |
 | `appointment_id` | integer | eCW appointment ID. |
 | `visit_datetime` | date-time | Scheduled visit time. |
-| `arrival_datetime` | date-time | Time the patient is asked to arrive (earlier than the visit for some patients). |
+| `arrival_datetime` | date-time | The appointment time the patient is told. Earlier than the visit for some late or new patients. |
 | `facility` / `facility_address` | string | Site name and address. |
 | `provider` | string | Provider name as it should be read out. |
 
@@ -290,11 +290,11 @@ In words:
 | Field | Description |
 |---|---|
 | `say` | Text to play with text-to-speech. May be empty. |
-| `language` | Voice language for `say`. |
+| `language` | Voice language for `say`, and the language to listen in for the next reply. It can differ from the call's `language` after the patient asks for the other language ("español" / "English"). |
 | `action` | What to do **after** playing `say`. See the action table below. |
 | `listen` | With `listen`: recording limits, plus optional `hints` (expected words that can improve speech recognition). |
 | `transfer_to` | With `transfer`: the extension. |
-| `transfer_note` | With `transfer`: a short reason for the operator, if the PBX can show or whisper it (see Q5). |
+| `transfer_note` | With `transfer`: a short reason for the operator, if the PBX can show or whisper it (see Q5). Starts with `[Spanish]` on a Spanish call. |
 | `reason` | With `skip`: `visit_not_pending` (cancelled, confirmed, moved or deleted since the list was made), `status_check_failed` (the API couldn't check eCW, so it doesn't call), `outside_calling_hours`, `no_contact_day` or `superseded`. The PBX handles them all the same way. |
 
 **Actions**
@@ -400,7 +400,7 @@ If only some of the visits on a call are still pending, the API answers `dial` a
 | POST `ended` | Retry with backoff (after 1, 5 and 30 minutes). Until it arrives, the call can't be retried or closed. |
 
 **The fallback rule (during a live call):** if a POST fails, or doesn't answer within **4 seconds**, the patient must not be left in silence or cut off:
-1. Play a fixed phrase: *"Please hold while I transfer you to a staff member."* (A Spanish version is needed too.)
+1. Play a fixed phrase: *"Please hold while I transfer you to a staff member."* On a Spanish call: *"Por favor espere mientras le transfiero a un miembro del personal."*
 2. Transfer to the call's `operator_extension`.
 3. POST `ended` as usual, with `outcome: "transferred"` and `detail: "api_fallback"`.
 
@@ -462,6 +462,7 @@ These requests contain **protected health information (PHI)**: names, MRNs, phon
 
 | Version | Date | Change |
 |---|---|---|
+| 0.4 | 2026-11-29 | Spanish: on `es-US` calls every `say` is in Spanish. English calls offer "Para español, diga español", so the language can change during the call: use each answer's `language` for the voice and for listening. `transfer_note` starts with `[Spanish]` on Spanish calls. The time read out is `arrival_datetime`, with no separate "arrive by" sentence. Spanish fallback phrase added. |
 | 0.3 | 2026-11-25 | At `dialing`, the API checks each visit in eCW again: skip reasons are now `visit_not_pending` and `status_check_failed` (instead of `appointment_cancelled` and `already_confirmed`). On 2026-11-24: new optional `ai_intent` on `reply`: the PBX's Grok guess, used only for unclear replies to the first question. Cancel now asks once more ("Is that right?") before cancelling; no or unclear → transfer. Earlier in 0.3 (2026-11-23): cancel offers two choices: cancel now (the visit is cancelled) or cancel only once a new appointment is booked (transfer). Reschedule goes straight to an operator. Voicemail has no patient details. Example wording matches the API. |
 | 0.2 | 2026-11-15 | One address, `/api/pbx/v1/calls`, with GET and POST. The pre-dial check is now the `dialing` event, and the final result is the `ended` event. |
 | 0.1 | 2026-11-15 | First draft for review (four separate endpoints) |

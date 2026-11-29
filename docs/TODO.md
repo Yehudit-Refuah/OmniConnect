@@ -1,13 +1,22 @@
 # OmniConnect: Summary and step-by-step to-do list
 
-*Last updated: 2026-11-25*
+*Last updated: 2026-11-29*
 
 Tick a box (`[ ]` becomes `[x]`) when a step is done. Run all commands in the VS Code terminal (**Terminal → New Terminal**), with the `OmniConnect` folder open (**File → Open Folder**).
 
-> ### 📍 You are here: **B6.2** (check the visit is still pending right before dialing), then B5.8 (use the PBX's Grok answer)
-> - ✅ B1–B5.7, B6.0 and B6.1, all pushed. `uv run pytest`: `40 passed`.
-> - ✅ "Switch the AI step from Claude to Grok" (pushed): **our API asks Grok itself** (`openai` package, `XAI_API_KEY`), off by default. That's the older plan. B5.8 replaces it: the PBX's Grok answers, and our API only reads `ai_intent`.
-> - 🧹 `backend/app/secutity.py` (misspelled copy of `security.py`, not used) got committed with B6.1. Remove it as part of B6.2: `git rm backend/app/secutity.py`, before the B6.2 commit.
+> ### 📍 You are here: **understanding the parts** (a pause before the next build step)
+> - ✅ B1–B5.7 and B6 (B6.0, B6.1, B6.2), all pushed. `uv run pytest`: `47 passed`.
+> - ✅ "Switch the AI step from Claude to Grok" (pushed): our API asks Grok itself, off by default. That's the older plan; B5.8 replaces it.
+> - 📨 Your manager answered the 10 questions. They're in section C ("Manager's answers"), with follow-up questions to send back.
+> - 🧹 `backend/app/secutity.py` is still in Git (the `git rm` didn't run). Run `git rm backend/app/secutity.py`, then commit "Remove misspelled copy of security.py".
+>
+> **The order from here (your choice, 2026-11-25):**
+> 1. **B6.3**: logging (a diary of every call, with no patient data).
+> 2. **B6.4**: fixes from the code review (late calls, "not sure", lost conversations).
+> 3. **B6.5**: Spanish calls (and reading the arrival time as the appointment time).
+> 4. **B5.8**: use the PBX's Grok answer (`ai_intent`). Small, and the PBX connector needs it.
+> 5. **Section D: the PBX side.** It works against the API's fake call, so no database is needed yet. Start with D0 (find out first).
+> 6. **At the end, the database:** B7 (SQL Server), B8 (more tests, fake PBX), B9 (write CONFPHONE / CANCPHONE back to eCW).
 
 ---
 
@@ -1328,8 +1337,8 @@ def pbx_ai_enabled() -> bool:
     return os.getenv("USE_PBX_AI_INTENT", "false").lower() == "true"
 
 
-def understand_reply(transcript: str, ai_intent: str | None = None) -> Intent:
-    intent = match_words(transcript)
+def understand_reply(transcript: str, lang: str = "en", ai_intent: str | None = None) -> Intent:
+    intent = match_words(transcript, lang)
     if intent != "unclear" or not pbx_ai_enabled() or not ai_intent:
         return intent
     ai_intent = ai_intent.strip().lower()
@@ -1353,7 +1362,7 @@ def on_reply(call: Call, transcript: str, ai_intent: str | None = None) -> CallA
 ```
   and further down, in `on_reply`, the `understand_reply` line becomes (4 spaces in front):
 ```python
-    intent = understand_reply(transcript, ai_intent)
+    intent = understand_reply(transcript, conv.lang, ai_intent)
 ```
 
 **Step 6: tests.** Delete `backend/tests/test_grok.py` (it tests `ask_grok`, which is gone now). Then create `backend/tests/test_ai_intent.py`:
@@ -1365,29 +1374,31 @@ UNCLEAR_WORDS = "my son has school, so I don't think so"  # no listed words
 
 def test_off_ignores_the_pbx_answer(monkeypatch):
     monkeypatch.setenv("USE_PBX_AI_INTENT", "false")
-    assert understand_reply(UNCLEAR_WORDS, "cancel") == "unclear"
+    assert understand_reply(UNCLEAR_WORDS, ai_intent="cancel") == "unclear"
 
 
 def test_on_uses_the_pbx_answer_when_words_are_unclear(monkeypatch):
     monkeypatch.setenv("USE_PBX_AI_INTENT", "true")
-    assert understand_reply(UNCLEAR_WORDS, " Cancel ") == "cancel"
+    assert understand_reply(UNCLEAR_WORDS, ai_intent=" Cancel ") == "cancel"
 
 
 def test_clear_words_win_over_the_pbx_answer(monkeypatch):
     monkeypatch.setenv("USE_PBX_AI_INTENT", "true")
-    assert understand_reply("yeah we'll be there", "cancel") == "confirm"
+    assert understand_reply("yeah we'll be there", ai_intent="cancel") == "confirm"
 
 
 def test_odd_pbx_answer_means_unclear(monkeypatch):
     monkeypatch.setenv("USE_PBX_AI_INTENT", "true")
-    assert understand_reply(UNCLEAR_WORDS, "maybe") == "unclear"
+    assert understand_reply(UNCLEAR_WORDS, ai_intent="maybe") == "unclear"
 
 
 def test_no_pbx_answer_means_unclear(monkeypatch):
     monkeypatch.setenv("USE_PBX_AI_INTENT", "true")
-    assert understand_reply(UNCLEAR_WORDS, None) == "unclear"
+    assert understand_reply(UNCLEAR_WORDS, ai_intent=None) == "unclear"
 ```
-Run `uv run pytest`. Expected: `27 passed` if B6 isn't done yet; `50 passed` after B6.0–B6.2 (2 Grok tests removed, 5 new).
+`ai_intent=...` names the argument, so it can't be taken for `lang` (B6.5 put `lang` second).
+
+Run `uv run pytest`. Expected: `91 passed` after B6.0–B6.5 (88, minus the 2 Grok tests, plus 5 new).
 
 **Try it in `/docs`:** set `USE_PBX_AI_INTENT=true` in `.env` and restart the server. Send `answered`, then a `reply` with `"transcript": "my son has school, so I don't think so", "ai_intent": "cancel"`. You should get the cancel question. With `"ai_intent": "maybe"` you should get a `transfer`. Set it back to `false` afterwards.
 
@@ -1403,10 +1414,8 @@ git push
 - [ ] Your manager confirms the Grok BAA covers how FreePBX uses it with patient speech.
 - [ ] The PBX connector sends `ai_intent` (section D3).
 
-**Still to do later:** Spanish (`es-US`) sentences. The text in `flow.py` is English only for now.
-
-### B6. No-contact day check in Python ← 📍 you are here
-- [ ] Done (B6.0 ✅, B6.1 ✅, B6.2 left)
+### B6. Safety checks, logging and Spanish
+- [ ] Done (B6.0, B6.1, B6.2 ✅; B6.3 logging, B6.4 fixes and B6.5 Spanish left)
 
 **What you get:** no calls are handed out from 12:00 PM on Fridays and holiday eves, or on Saturdays and holidays.
 
@@ -1660,7 +1669,7 @@ git push
 ```
 
 #### B6.2 Last check before dialing: is the visit still pending?
-- [ ] Done
+- [x] Done (committed as "Check the visit is still pending right before dialing", `47 passed`)
 
 **Do B6.1 first:** this adds to the `dialing` part you changed there.
 
@@ -1836,6 +1845,1164 @@ git push
 
 **In B7:** `current_visits` runs `db/ecw/04_visit_status_now.sql` for the call's appointment IDs, with a short timeout (about 3 seconds). It turns `date` + `startTime` into a `visit_datetime` with the clinic's time zone, the same way the morning list does, so the two can be compared.
 
+#### B6.3 Logging: a diary of what the app did
+- [ ] Done
+
+**What you get:** every step of every call is written down, in the terminal and in `backend/logs/omniconnect.log`. When something goes wrong ("why was this patient sent to an operator?"), you look it up instead of guessing.
+
+**A log line looks like this:**
+```
+2026-11-25 09:00:01 INFO    app.pbx.router: attempt=a-test-0001 seq=1 dialing -> dial
+2026-11-25 09:00:09 INFO    app.conversation.flow: attempt=a-test-0001 main question heard: cancel
+2026-11-25 09:00:15 INFO    app.conversation.flow: attempt=a-test-0001 cancel choice heard: cancel_now
+2026-11-25 09:00:21 INFO    app.conversation.flow: attempt=a-test-0001 final cancel check heard: yes
+2026-11-25 09:00:21 INFO    app.conversation.flow: attempt=a-test-0001 result: CANCPHONE
+```
+
+**The one rule: no patient data in the log, ever.** No names, phones, MRNs, provider names, transfer notes, or what the patient said (the transcript). Only the `attempt_id` and labels like `cancel` or `CANCPHONE`. The `attempt_id` is enough to look up everything else later (B7). A test in step 7 checks this.
+
+**The levels:**
+
+| Level | Used for | Example |
+|---|---|---|
+| `INFO` | Normal steps | `dialing -> dial`, `result: CONFPHONE` |
+| `WARNING` | Something odd, but the app carries on | a rejected API key, an unknown `attempt_id`, an answer that took over 2 seconds |
+| `ERROR` | Something failed | the visit status check or Grok failed (with the full error details) |
+
+**Step 1: keep the logs out of Git.** At the end of `OmniConnect/.gitignore` (the one in the main folder), add:
+```gitignore
+# Log files (they stay on the server)
+logs/
+*.log
+```
+
+**Step 2: settings.** In `backend/.env` and `backend/.env.example`, add:
+```ini
+# How much to log: DEBUG (everything), INFO (normal), WARNING (only problems)
+LOG_LEVEL=INFO
+```
+
+**Step 3: create `backend/app/logging_setup.py`** and paste:
+```python
+"""Logging for the whole app: to the terminal and to backend/logs/omniconnect.log.
+
+Never log patient data: no names, phones, MRNs, what the patient said, or transfer notes.
+Log the attempt_id instead: it's enough to look everything else up.
+"""
+import logging
+import os
+from logging.handlers import TimedRotatingFileHandler
+from pathlib import Path
+
+LOG_DIR = Path(__file__).resolve().parent.parent / "logs"  # backend/logs
+LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+
+
+def setup_logging() -> None:
+    """Send every logger named "app..." (app.pbx.router, app.conversation.flow, ...)
+    to the terminal and to a file. A new file starts each midnight; 30 days are kept."""
+    LOG_DIR.mkdir(exist_ok=True)
+    to_file = TimedRotatingFileHandler(
+        LOG_DIR / "omniconnect.log", when="midnight", backupCount=30, encoding="utf-8"
+    )
+    to_terminal = logging.StreamHandler()
+    for handler in (to_file, to_terminal):
+        handler.setFormatter(logging.Formatter(LOG_FORMAT))
+
+    app_log = logging.getLogger("app")
+    app_log.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
+    app_log.handlers[:] = [to_file, to_terminal]  # [:] = replace, so a restart never adds doubles
+    app_log.propagate = False  # don't also print through the server's own logger
+```
+
+**What to notice:**
+- Every file already does `log = logging.getLogger(__name__)`, or will after this step. `__name__` is the file's own name, like `app.pbx.router`. All of those start with `app`, so this one setup covers them all.
+- **The file rotates.** Each midnight, the day's file is renamed (for example `omniconnect.log.2026-11-25`) and a new one starts. After 30 days the oldest is deleted, so the disk never fills up.
+
+**Step 4: `backend/app/main.py`.** Replace the whole file with:
+```python
+from dotenv import load_dotenv
+
+load_dotenv()  # read backend/.env before anything else
+
+from app.logging_setup import setup_logging  # noqa: E402
+
+setup_logging()  # before the other imports, so their log lines are kept too
+
+import logging  # noqa: E402
+import time  # noqa: E402
+
+from fastapi import FastAPI, Request  # noqa: E402
+
+from app.pbx.router import router as pbx_router  # noqa: E402
+
+log = logging.getLogger(__name__)
+
+app = FastAPI(title="OmniConnect API")
+app.include_router(pbx_router)
+
+SLOW_MS = 2000  # the PBX waits about 4 seconds for an answer during a call
+
+
+@app.middleware("http")
+async def log_errors_and_slow_requests(request: Request, call_next):
+    """Runs around every request: logs crashes and answers that took too long."""
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        log.exception("Crash on %s %s", request.method, request.url.path)
+        raise
+    ms = (time.perf_counter() - start) * 1000
+    if ms > SLOW_MS:
+        log.warning("Slow answer: %s %s took %.0f ms", request.method, request.url.path, ms)
+    return response
+
+
+@app.get("/api/health")
+def health():
+    """Simple check that the API is running."""
+    return {"status": "ok"}
+```
+A **middleware** is code that runs around every request, like a doorman who notes the time in and out. Here it notes crashes (with the full error) and slow answers. If the PBX waits too long, the patient hears silence, so you want to know about slow answers.
+
+**Step 5: `backend/app/security.py`** (three changes)
+1. At the top, above `import os`, add:
+   ```python
+   import logging
+   ```
+2. Under the `api_key_header = ...` line, add:
+   ```python
+   log = logging.getLogger(__name__)
+   ```
+3. Replace the body of `require_pbx` (everything under its docstring) with:
+   ```python
+       # 1. The API key must match. compare_digest compares safely (no timing hints).
+       client_ip = request.client.host if request.client else ""
+       expected = os.getenv("PBX_API_KEY", "")
+       if not expected or not api_key or not secrets.compare_digest(api_key, expected):
+           log.warning("Rejected %s: missing or wrong API key", client_ip)  # never log the key itself
+           raise HTTPException(status_code=401, detail="Missing or wrong API key")
+
+       # 2. The caller's IP address must be on the allowed list.
+       if client_ip not in allowed_ips():
+           log.warning("Rejected %s: address not on the allowed list", client_ip)
+           raise HTTPException(status_code=403, detail="This address is not allowed")
+   ```
+   The IP address is fine to log: it's a computer's address, not a patient's.
+
+**Step 6: `router.py` and `flow.py`**
+
+In **`backend/app/pbx/router.py`** (`log` is already there from B6.2):
+1. In `get_calls`, under `calls = []  # Shabbat, ...`, add (8 spaces in front):
+   ```python
+           log.info("GET /calls: no-contact time, no calls handed out")
+   ```
+   and right above `return CallBatch(...)`, at the end of the `else:` part, add (8 spaces in front):
+   ```python
+           log.info("GET /calls: %d call(s) handed out", len(calls))
+   ```
+2. Replace the body of `post_call_event` (everything under its docstring) with:
+   ```python
+       key = (event.attempt_id, event.sequence)
+       if key in _answers:
+           log.info("attempt=%s seq=%d %s: sent again, same answer", event.attempt_id, event.sequence, event.event)
+           return _answers[key]
+
+       call = find_call(event.attempt_id)
+       if call is None:
+           log.warning("attempt=%s seq=%d %s: unknown attempt_id", event.attempt_id, event.sequence, event.event)
+           raise HTTPException(status_code=404, detail="Unknown attempt_id")
+
+       answer = answer_event(event, call)
+       _answers[key] = answer
+       # One line per event. Only IDs and labels: never the transcript or the transfer note.
+       log.info("attempt=%s seq=%d %s -> %s %s", event.attempt_id, event.sequence,
+                event.event, answer.action, answer.reason or event.outcome or "")
+       return answer
+   ```
+
+In **`backend/app/conversation/flow.py`** (seven small additions):
+1. At the top, above `from dataclasses import dataclass`, add `import logging`.
+2. Under the `YES_NO_HINTS = ...` line, add:
+   ```python
+   log = logging.getLogger(__name__)
+   ```
+3. In `transfer`, as its first line (4 spaces in front):
+   ```python
+       log.info("attempt=%s transfer: %s", call.attempt_id, reason)  # the reason only, not the note
+   ```
+4. In `on_reply`, add each log line **right under** the line shown. Same indentation as that line:
+
+   | Under this line | Add |
+   |---|---|
+   | `answer = yes_or_no(transcript)` | `log.info("attempt=%s final cancel check heard: %s", call.attempt_id, answer)` |
+   | `conv.result = "CANCPHONE"` | `log.info("attempt=%s result: CANCPHONE", call.attempt_id)` |
+   | `choice = cancel_choice(transcript)` | `log.info("attempt=%s cancel choice heard: %s", call.attempt_id, choice)` |
+   | `intent = understand_reply(transcript)` | `log.info("attempt=%s main question heard: %s", call.attempt_id, intent)` |
+   | `conv.result = "CONFPHONE"` | `log.info("attempt=%s result: CONFPHONE", call.attempt_id)` |
+
+**Why `log.info("... %s", value)` and not an f-string:** the logger fills in `%s` only if the line is really written. It's the standard way with `logging`, and ruff checks for it.
+
+**Step 7: the test.** Create `backend/tests/test_logging.py`:
+```python
+"""A whole call through the API: every step is logged, and no patient data is."""
+import logging
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.pbx import router
+
+PATIENT_DATA = ["Test Patient", "TEST000001", "+18455550100", "Dr. Example",
+                "I can't make it", "cancel it now"]
+
+
+def test_a_call_is_logged_without_patient_data(monkeypatch, caplog):
+    monkeypatch.setenv("PBX_API_KEY", "test-key")
+    monkeypatch.setenv("PBX_ALLOWED_IPS", "testclient")  # TestClient's address
+    monkeypatch.setattr(router, "can_call_now", lambda now, blocked: True)  # any day is fine here
+    monkeypatch.setattr(logging.getLogger("app"), "propagate", True)  # let pytest see the lines
+    client = TestClient(app)
+
+    def post(sequence, event, **extra):
+        body = {"attempt_id": "a-test-0001", "sequence": sequence, "event": event,
+                "occurred_at": "2026-11-25T09:00:00-05:00", **extra}
+        return client.post("/api/pbx/v1/calls", json=body, headers={"X-API-Key": "test-key"})
+
+    with caplog.at_level(logging.INFO, logger="app"):
+        assert post(101, "dialing").json()["action"] == "dial"
+        assert post(102, "answered").json()["action"] == "listen"
+        assert post(103, "reply", transcript="I can't make it").json()["action"] == "listen"
+        assert post(104, "reply", transcript="cancel it now").json()["action"] == "listen"
+        assert post(105, "reply", transcript="yes").json()["action"] == "hangup"
+
+    assert "attempt=a-test-0001 seq=101 dialing -> dial" in caplog.text
+    assert "result: CANCPHONE" in caplog.text
+    for data in PATIENT_DATA:
+        assert data not in caplog.text, f"patient data in the log: {data}"
+```
+This is also the **first test that goes through the router**, so a mistake like the `dial` indentation bug fails here. `TestClient` calls the API like the PBX would, without starting the server. `caplog` is pytest's way to catch log lines.
+
+**Check it worked:**
+- `uv run pytest`: expected `48 passed` (47 + 1 new). Running the tests also writes lines to the log file. That's fine on your PC.
+- Start the server, and in `/docs` send `dialing`, then `answered`. The terminal shows the `attempt=... -> dial` and `-> listen` lines, and `backend/logs/omniconnect.log` has the same lines.
+- In `/docs`, click **Authorize** with a wrong key and try GET `/calls`. You should see `WARNING ... Rejected 127.0.0.1: missing or wrong API key`.
+- `git status` must **not** list `backend/logs/`.
+
+**Commit:**
+```powershell
+git add -A
+git status          # .env and logs/ must NOT be in the list
+git commit -m "Add logging without patient data"
+git push
+```
+
+**Later:**
+- On the real server, IT may want the logs in a central place (for example, their monitoring tool). The file is plain text, so that's easy to add.
+- Whenever you add a log line, ask: "could this show who the patient is, or what they said?" If yes, log the `attempt_id` instead.
+
+#### B6.4 Fixes from the code review
+- [ ] Done
+
+**Do B6.3 first:** the tests in step 5 use the API the same way the B6.3 logging test does.
+
+The code review found three ways a call could do the wrong thing. Each one has a fix and a test:
+
+| # | The problem | Example | After the fix |
+|---|---|---|---|
+| 1 | A call goes out for a visit that's **over or about to start**, or after its **deadline** | The 8 AM list has a 7:30 AM visit; or the PBX is backed up and dials the 8:15 visit at 8:40; or a retry comes in the evening | `skip`: `visit_not_pending` if the visit starts in 30 minutes or less (or is over), `outside_calling_hours` if `do_not_call_after` has passed |
+| 2 | **"Not" is ignored**, so a no can count as a confirm | "I'm **not** sure", "Of course **not**", "I **don't** think I'll be there" → CONFPHONE | `unclear` → operator |
+| 3 | After a **server restart mid-call**, a "yes" to "Is that right? (cancel)" counts as "yes, I'll come" | The conversation memory is in RAM, so the stage is forgotten | A reply for a call that never had `answered` → operator ("Lost track of the call") |
+
+Fix 1 is a safety net. With calls only the day before and at 8 AM on the visit day, it shouldn't happen in normal running. But early visits, a busy PBX, retries, a bug in the connector or a wrong clock can still cause it, and a call about a visit that's over is confusing for the patient.
+
+**Step 1: `backend/app/rules/eligibility.py`. Fix 1, the visit check.** Replace the whole file with:
+```python
+"""Right before dialing: is each visit still waiting for a confirmation?
+A patient or an operator may have cancelled, confirmed or moved it since the morning list."""
+from datetime import datetime, timedelta
+from typing import NamedTuple
+
+from app.pbx.models import Call
+
+PENDING = "PEN"  # TBD: the exact eCW code, same as @status_pending in 02_day_prior_confirmation_list.sql
+MIN_LEAD = timedelta(minutes=30)  # TBD (manager): no call if the visit starts sooner than this
+
+
+class VisitNow(NamedTuple):
+    """How the visit looks in eCW right now."""
+    status: str
+    visit_datetime: datetime
+    deleted: bool = False
+
+
+def still_due(visit_datetime: datetime, current: VisitNow | None, now: datetime) -> bool:
+    """Still pending, not deleted, still at the time we would read out,
+    and not starting within MIN_LEAD (or already over)."""
+    return (current is not None
+            and not current.deleted
+            and current.status == PENDING
+            and current.visit_datetime == visit_datetime
+            and visit_datetime - now > MIN_LEAD)
+
+
+def check_call(call: Call, visits: dict[int, VisitNow], now: datetime) -> Call | None:
+    """The call with only the visits that are still due, or None if none are left."""
+    patients = []
+    for patient in call.patients:
+        appts = [a for a in patient.appointments
+                 if still_due(a.visit_datetime, visits.get(a.appointment_id), now)]
+        if appts:
+            patients.append(patient.model_copy(update={"appointments": appts}))
+    if not patients:
+        return None
+    return call.model_copy(update={"patients": patients})
+
+
+# ---------- Where the current status comes from ----------
+# Until B7: every fake visit is still PENDING at the time on the call, unless
+# FAKE_STATUS says otherwise. From B7 on: one quick query to eCW (db/ecw/04_visit_status_now.sql).
+
+FAKE_STATUS: dict[int, str] = {}  # to try a cancelled visit: {1001: "CANC"}
+
+
+def current_visits(call: Call) -> dict[int, VisitNow]:
+    return {a.appointment_id: VisitNow(FAKE_STATUS.get(a.appointment_id, PENDING), a.visit_datetime)
+            for p in call.patients for a in p.appointments}
+```
+
+**What changed:**
+- `still_due` and `check_call` now also get `now`. A visit that starts in 30 minutes or less, or is already over, isn't read out. Ask your manager whether 30 minutes is right (TODO section C).
+- The fake status no longer has its own date. Every fake visit counts as PENDING at the time on the call. To try a cancelled visit, set `FAKE_STATUS = {1001: "CANC"}`.
+
+**Step 2: `backend/app/pbx/router.py`. Fix 1: fake data for tomorrow, and the deadline.** The fake visit was 2026-11-18, which is over, so with fix 1 it would always be skipped. Now it's always **tomorrow at 9:30 AM**.
+1. The `datetime` import line becomes:
+   ```python
+   from datetime import datetime, time, timedelta
+   ```
+2. The `no_contact` import line becomes:
+   ```python
+   from app.rules.no_contact import CLINIC_TZ, can_call_now, current_blocked_days, next_block
+   ```
+3. Right above `FAKE_CALLS = [`, add:
+   ```python
+   # The fake visit is always tomorrow at 9:30 AM, so you can test on any day.
+   # (It's worked out when the server starts: restart it if it runs overnight.)
+   FAKE_VISIT = datetime.combine(datetime.now(CLINIC_TZ).date() + timedelta(days=1), time(9, 30), CLINIC_TZ)
+   ```
+4. Inside `FAKE_CALLS`, three lines change (keep their indentation):
+   ```python
+           do_not_call_after=FAKE_VISIT - timedelta(hours=1),
+   ```
+   ```python
+                           visit_datetime=FAKE_VISIT,
+                           arrival_datetime=FAKE_VISIT - timedelta(minutes=15),
+   ```
+5. In `get_calls`, under `for c in FAKE_CALLS[:limit]`, add one line (12 spaces in front), so a call past its deadline is never handed out:
+   ```python
+               if c.do_not_call_after > now  # past its deadline: don't hand it out
+   ```
+6. In `answer_event`, the start of the `dialing` part, down to and including the `checked = check_call(...)` line, becomes:
+   ```python
+       if event.event == "dialing":
+           # Last checks right before the phone rings: things may have changed since GET.
+           now = datetime.now().astimezone()
+           if not can_call_now(now, current_blocked_days()):
+               return CallAnswer(action="skip", reason="no_contact_day")
+           if now >= call.do_not_call_after:
+               return CallAnswer(action="skip", reason="outside_calling_hours")  # the PBX is late
+           # Is the visit still pending, and still ahead? It may have been cancelled, confirmed or moved.
+           try:
+               checked = check_call(call, current_visits(call), now)
+   ```
+   Keep the rest (`except Exception:` and below) as it is.
+
+**Step 3: `backend/app/conversation/intent.py`. Fix 2: "not".**
+1. Right above the `YES_WORDS = [...]` line, add:
+   ```python
+   # A confirm word next to one of these is not a confirm: "not sure", "of course not",
+   # "I don't think I'll be there". (Speech-to-text often drops the apostrophe: "dont".)
+   NEGATIONS = ["not", "don't", "dont", "doesn't", "doesnt", "never", "isn't", "isnt"]
+   ```
+2. In `match_words`, right above its last line (`return found[0] if ...`), add (4 spaces in front):
+   ```python
+       if found == ["confirm"] and contains_any(text, NEGATIONS):
+           return "unclear"
+   ```
+
+The rule only applies to **confirm**, because confirming is the risky one: the patient would be expected and might not come. "No, I don't think so" stays a cancel, and it still gets the "cancel now?" question and the final yes/no check. The trade-off: "Yes I'll be there, don't worry" now goes to an operator. That's safe, just a little slower for that patient.
+
+**Step 4: `backend/app/conversation/flow.py`. Fix 3: a lost conversation.**
+1. Right above `def on_reply`, add:
+   ```python
+   def lost_track(call: Call) -> bool:
+       """True if this call never had "answered", e.g. the server restarted mid-call.
+       Then we don't know which question the patient is answering."""
+       return call.attempt_id not in _conversations
+
+
+   ```
+2. As the **first lines** of both `on_reply` and `on_no_input` (4 spaces in front), add:
+   ```python
+       if lost_track(call):
+           return transfer(call, "Lost track of the call")
+   ```
+
+B7 keeps the conversation in the database, so a restart won't lose it. This check stays anyway: it's the safe answer whenever we don't know where a call is.
+
+**Step 5: tests**
+1. In `backend/tests/test_intent.py`, in the `test_match_words` list, under the `("I know", "unclear"),` line, add:
+   ```python
+       ("I'm not sure", "unclear"),  # "sure" alone would be a confirm
+       ("of course not", "unclear"),
+       ("I don't think I'll be there", "unclear"),
+       ("I dont know if we'll be there", "unclear"),
+   ```
+2. Replace the whole `backend/tests/test_eligibility.py` with:
+   ```python
+   from datetime import timedelta
+
+   import pytest
+
+   from app.pbx.router import FAKE_CALLS
+   from app.rules.eligibility import PENDING, VisitNow, check_call
+
+   CALL = FAKE_CALLS[0]
+   APPT = CALL.patients[0].appointments[0]
+   NOW = APPT.visit_datetime - timedelta(hours=20)  # the day before, around 1:30 PM
+
+
+   def visits(status=PENDING, moved=timedelta(0), deleted=False):
+       return {APPT.appointment_id: VisitNow(status, APPT.visit_datetime + moved, deleted)}
+
+
+   def test_still_pending_is_called():
+       assert check_call(CALL, visits(), NOW) == CALL
+
+
+   @pytest.mark.parametrize("change", [
+       {"status": "CANC"},              # cancelled by an operator
+       {"status": "CONFSMS"},           # confirmed some other way
+       {"deleted": True},               # deleted from the schedule
+       {"moved": timedelta(hours=2)},   # moved to another time
+   ])
+   def test_changed_visit_is_skipped(change):
+       assert check_call(CALL, visits(**change), NOW) is None
+
+
+   def test_visit_not_found_is_skipped():
+       assert check_call(CALL, {}, NOW) is None
+
+
+   @pytest.mark.parametrize("before_visit, called", [
+       (timedelta(hours=2), True),       # 2 hours before: fine
+       (timedelta(minutes=31), True),
+       (timedelta(minutes=30), False),   # starts too soon: the patient may be on the way
+       (timedelta(minutes=-10), False),  # already started
+   ])
+   def test_too_late_to_call(before_visit, called):
+       now = APPT.visit_datetime - before_visit
+       assert (check_call(CALL, visits(), now) is not None) == called
+
+
+   def test_only_the_visits_still_due_are_kept():
+       second = APPT.model_copy(update={"appointment_id": 1002})
+       patient = CALL.patients[0].model_copy(update={"appointments": [APPT, second]})
+       two_visits = CALL.model_copy(update={"patients": [patient]})
+       checked = check_call(two_visits, {1002: VisitNow(PENDING, APPT.visit_datetime)}, NOW)
+       assert [a.appointment_id for p in checked.patients for a in p.appointments] == [1002]
+   ```
+   The tests pass their own `now` (`NOW`), so they give the same result whatever the time is when you run them.
+3. Create `backend/tests/test_call_safety.py`:
+   ```python
+   """Safety checks that go through the API, like the PBX would."""
+   from datetime import timedelta
+
+   import pytest
+   from fastapi.testclient import TestClient
+
+   from app.conversation import flow
+   from app.main import app
+   from app.pbx import router
+
+
+   @pytest.fixture
+   def post(monkeypatch):
+       """Send one POST /calls as the PBX would. Each test uses its own attempt_id."""
+       monkeypatch.setenv("PBX_API_KEY", "test-key")
+       monkeypatch.setenv("PBX_ALLOWED_IPS", "testclient")
+       monkeypatch.setattr(router, "can_call_now", lambda now, blocked: True)
+       client = TestClient(app)
+
+       def send(attempt_id, sequence, event, **extra):
+           body = {"attempt_id": attempt_id, "sequence": sequence, "event": event,
+                   "occurred_at": "2026-11-25T09:00:00-05:00", **extra}
+           return client.post("/api/pbx/v1/calls", json=body,
+                              headers={"X-API-Key": "test-key"}).json()
+       return send
+
+
+   def fake_call(monkeypatch, attempt_id, **changes):
+       """A copy of the fake call under its own attempt_id, with some fields changed."""
+       call = router.FAKE_CALLS[0].model_copy(update={"attempt_id": attempt_id, **changes})
+       monkeypatch.setattr(router, "FAKE_CALLS", [call])
+       return call
+
+
+   def test_dialing_after_the_deadline_is_skipped(monkeypatch, post):
+       call = fake_call(monkeypatch, "a-test-0002")
+       monkeypatch.setattr(router, "FAKE_CALLS", [call.model_copy(
+           update={"do_not_call_after": call.do_not_call_after - timedelta(days=2)})])
+       answer = post("a-test-0002", 1, "dialing")
+       assert answer["action"] == "skip"
+       assert answer["reason"] == "outside_calling_hours"
+
+
+   @pytest.mark.parametrize("event, extra", [
+       ("reply", {"transcript": "yes"}),
+       ("no_input", {}),
+   ])
+   def test_reply_without_answered_goes_to_an_operator(monkeypatch, post, event, extra):
+       """E.g. the server restarted at "Is that right?". A "yes" must NOT become a confirm."""
+       attempt_id = f"a-test-0003-{event}"
+       fake_call(monkeypatch, attempt_id)
+       flow._conversations.pop(attempt_id, None)  # no "answered" for this call
+       answer = post(attempt_id, 1, event, **extra)
+       assert answer["action"] == "transfer"
+       assert "Lost track of the call" in answer["transfer_note"]
+   ```
+   New words:
+   - A **fixture** (`@pytest.fixture`) is a helper that pytest hands to every test that names it as an argument, here `post`.
+   - **`monkeypatch`** swaps something out for one test only, for example the fake call or a setting, and puts it back afterwards.
+
+**Check it worked:**
+- `uv run pytest`: expected `59 passed` (48 + 4 intent + 4 too-late + 3 safety).
+- In `/docs`:
+  - GET `/calls` shows the fake visit **tomorrow** at 9:30 AM, with `do_not_call_after` at 8:30 AM tomorrow.
+  - POST `dialing` → `dial`.
+  - Then POST a `reply` for an `attempt_id` that had no `answered` (for example, restart the server and send `reply` right away) → `transfer`, note "Lost track of the call: …".
+
+**Commit:**
+```powershell
+git add -A
+git status          # .env and logs/ must NOT be in the list
+git commit -m "Fix review findings: late calls, negations, lost conversations"
+git push
+```
+
+#### B6.5 Spanish calls
+- [ ] Done
+
+**What you get:** a patient whose language in eCW is Spanish hears the whole call in Spanish, and the app understands Spanish answers. An English call also offers *"Para español, diga español"*, in case eCW has the wrong language. Saying "español" repeats everything in Spanish (and "English" on a Spanish call switches to English). This works once per call.
+
+**How the language is chosen:**
+```
+GET /calls: "language": "es-US"  (from eCW, B7)
+        │
+        ▼
+answered ──► flow.start: conv.lang = "es"   (anything else -> "en")
+        │
+        ▼
+every answer: say = TEXT["es"][...], "language": "es-US", hints in Spanish
+        │
+reply "English" ──► conv.lang = "en", everything again in English (once only)
+```
+
+**The parts:**
+
+| File | What changes |
+|---|---|
+| `texts.py` (new) | **Every sentence** in English and Spanish, in one place. To change wording, you only touch this file. |
+| `intent.py` | Spanish word lists, and each check gets a `lang` (`"en"` or `"es"`) to pick the right lists. |
+| `flow.py` | Remembers the call's language (`conv.lang`) and takes every sentence from `texts.py`. |
+| `router.py` | The voicemail message in the call's language. |
+
+**Two more changes come with it:**
+1. **The time we read out is now `arrival_datetime`**, and the "Please arrive by…" sentence is gone. Your manager answered Q7: for a late or new patient, say the earlier time *as the appointment time*. `arrival_datetime` equals `visit_datetime` for everyone else. The eCW query decides which patients get an earlier time (B7). The operator note still shows the real visit time, as in eCW. With the fake call, you'll now hear **9:15**.
+2. **The operator note starts with `[Spanish]`** on a Spanish call, so a Spanish-speaking staff member can take it.
+
+⚠️ **The Spanish wording is a first draft.** A Spanish speaker at Refuah must read `texts.py` and the Spanish word lists before go-live (section C).
+
+**Step 1: create `backend/app/conversation/texts.py`** and paste:
+```python
+"""Everything the patient hears, in English and in Spanish.
+
+TBD: a Spanish speaker at Refuah must read the Spanish before go-live.
+To change a sentence, change it here: the rest of the code doesn't need to change.
+"""
+from datetime import datetime
+
+VOICE = {"en": "en-US", "es": "es-US"}  # the "language" we send to the PBX
+OTHER = {"en": "es", "es": "en"}  # "Para español, diga español" switches to the other one
+
+
+def lang_from(language: str) -> str:
+    """The call's language from eCW: "es-US" -> "es". Anything else -> "en"."""
+    return "es" if language.lower().startswith("es") else "en"
+
+
+TEXT = {
+    "en": {
+        "greeting": "Hello, this is Refuah Health calling to confirm an appointment.",
+        "has_appointment": "{name} has an appointment with {provider} at {facility} on {when}.",
+        "question": "Can you make it? Please say confirm, cancel, or reschedule.",
+        "switch": "Para español, diga español.",
+        "cancel_choice": ("You'd like to cancel your appointment on {when}. "
+                          "Should we cancel it now, or only once you have a new appointment? "
+                          "Please say cancel now, or new appointment."),
+        "cancel_confirm": ("Just to make sure: you want to cancel your appointment on {when}. "
+                           "Is that right? Please say yes or no."),
+        "cancelled": ("Your appointment on {when} has been cancelled. "
+                      "Thank you for letting us know. Goodbye."),
+        "confirmed": "Thank you, your appointment is confirmed. We look forward to seeing you. Goodbye.",
+        "kept": "Okay, we won't cancel it.",
+        "didnt_hear": "Sorry, I didn't hear you.",
+        "hold": "Please hold while I transfer you to a staff member.",
+        # No names or visit details on voicemail: someone else may hear it.
+        "voicemail": ("Hello, this is Refuah Health calling about an upcoming appointment. "
+                      "Please call us back. Thank you."),
+    },
+    "es": {
+        "greeting": "Hola, le llamamos de Refuah Health para confirmar una cita.",
+        "has_appointment": "{name} tiene una cita con {provider} en {facility} el {when}.",
+        "question": "¿Puede venir? Por favor diga confirmar, cancelar o cambiar.",
+        "switch": "For English, say English.",
+        "cancel_choice": ("Quiere cancelar su cita del {when}. "
+                          "¿La cancelamos ahora, o solo cuando tenga una nueva cita? "
+                          "Por favor diga cancelar ahora, o nueva cita."),
+        "cancel_confirm": ("Para estar seguros: quiere cancelar su cita del {when}. "
+                           "¿Es correcto? Por favor diga sí o no."),
+        "cancelled": "Su cita del {when} ha sido cancelada. Gracias por avisarnos. Adiós.",
+        "confirmed": "Gracias, su cita está confirmada. Esperamos verle. Adiós.",
+        "kept": "Muy bien, no la vamos a cancelar.",
+        "didnt_hear": "Perdón, no le escuché.",
+        "hold": "Por favor espere mientras le transfiero a un miembro del personal.",
+        "voicemail": ("Hola, le llamamos de Refuah Health sobre una cita próxima. "
+                      "Por favor devuélvanos la llamada. Gracias."),
+    },
+}
+
+# Words that help the PBX's speech-to-text expect the right answers.
+HINTS = {
+    "en": {"main": ["confirm", "cancel", "reschedule", "yes", "no", "español"],
+           "cancel": ["cancel now", "new appointment", "keep it"],
+           "yes_no": ["yes", "no"]},
+    "es": {"main": ["confirmar", "cancelar", "cambiar", "sí", "no", "English"],
+           "cancel": ["cancelar ahora", "nueva cita", "no la cancele"],
+           "yes_no": ["sí", "no"]},
+}
+
+DAYS_ES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MONTHS_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+             "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def spoken_time(dt: datetime, lang: str = "en") -> str:
+    """en: 'Wednesday, November 18 at 9:30 AM'
+    es: 'miércoles 18 de noviembre a las 9:30 de la mañana'"""
+    hour = dt.hour % 12 or 12
+    if lang == "es":
+        if dt.hour < 12:
+            part = "de la mañana"
+        elif dt.hour == 12:
+            part = "del mediodía"
+        elif dt.hour < 19:
+            part = "de la tarde"
+        else:
+            part = "de la noche"
+        at = "a la" if hour == 1 else "a las"  # "a la 1:00", "a las 2:00"
+        return f"{DAYS_ES[dt.weekday()]} {dt.day} de {MONTHS_ES[dt.month - 1]} {at} {hour}:{dt:%M} {part}"
+    am_pm = "AM" if dt.hour < 12 else "PM"
+    return f"{dt:%A}, {dt:%B} {dt.day} at {hour}:{dt:%M} {am_pm}"
+```
+- `TEXT["es"]["question"]` is how you get one sentence. `{when}` and `{name}` are blanks that get filled in with `.format(...)`.
+- Python's `%A` (weekday name) is English only, so the Spanish days and months are in lists.
+- The switch offer on an English call is spoken by the **English** voice. If it sounds bad on the real PBX, see D1.
+
+**Step 2: `backend/app/conversation/intent.py`** (four changes)
+1. In `normalize`, replace the `text = re.sub(...)` line with (4 spaces in front):
+   ```python
+       text = re.sub(r"[^a-z0-9'áéíóúüñ ]+", " ", text)  # keep Spanish letters: "sí" is not "si"
+   ```
+   Before, the accented letters were removed, so "sí" (yes) became "s". Now they stay. "si" without the accent means "if", so it doesn't count as yes.
+2. Replace the whole `match_words` and `yes_or_no` functions with the code below. That's from `def match_words` down to the blank lines above `# ---------- The cancel choice`.
+   ```python
+   def match_words(transcript: str, lang: str = "en") -> Intent:
+       """Exactly one kind of answer found -> that answer. None or mixed -> unclear."""
+       words = WORDS[lang]
+       text = normalize(transcript)
+       found = [name for name in ("reschedule", "cancel", "confirm")
+                if contains_any(text, words[name])]
+       if found == ["confirm"] and contains_any(text, words["negations"]):
+           return "unclear"
+       return found[0] if len(found) == 1 else "unclear"
+
+
+   def yes_or_no(transcript: str, lang: str = "en") -> YesNo:
+       """For the cancel read-back question: is that right?"""
+       words = WORDS[lang]
+       text = normalize(transcript)
+       yes, no = contains_any(text, words["yes"]), contains_any(text, words["no"])
+       if yes and not no:
+           return "yes"
+       if no and not yes:
+           return "no"
+       return "unclear"
+   ```
+3. Replace the whole `cancel_choice` function with the code below. That's from `def cancel_choice` down to the blank lines above `# ---------- 2. Grok`. It adds `wants_other_language`, the Spanish lists, and `WORDS`, which holds all the lists by language.
+   ```python
+   def cancel_choice(transcript: str, lang: str = "en") -> CancelChoice:
+       """New appointment wins over keep, which wins over cancel now.
+       So "cancel only if I get a new appointment" and "keep it until I have a new
+       one" are new_appointment, and "don't cancel" is keep."""
+       words = WORDS[lang]
+       text = normalize(transcript)
+       if contains_any(text, words["new_appointment"]):
+           return "new_appointment"
+       if contains_any(text, words["keep"]):
+           return "keep"
+       if contains_any(text, words["cancel_now"]):
+           return "cancel_now"
+       return "unclear"
+
+
+   def wants_other_language(transcript: str, lang: str) -> bool:
+       """English call: "español" / "Spanish". Spanish call: "English"."""
+       return contains_any(normalize(transcript), WORDS[lang]["switch"])
+
+   # ---------- Spanish word lists ----------
+   # TBD: a Spanish speaker at Refuah should check these, and add what real patients say.
+   # "no" is in the cancel list, so "no estoy seguro" (cancel + "seguro") is mixed -> unclear.
+
+   RESCHEDULE_ES = [
+       "reprogramar", "cambiar", "otro día", "otra hora", "otro horario", "otra fecha",
+       "más tarde", "más temprano",
+   ]
+   CANCEL_ES = ["cancelar", "cancela", "cancele", "cancelo", "cancélela", "cancelarla", "no"]
+   CONFIRM_ES = [
+       "confirmar", "confirmo", "confirmado", "sí", "claro", "por supuesto", "seguro",
+       "de acuerdo", "está bien", "ok", "okay", "correcto",
+       "ahí estaré", "allí estaré", "ahí estaremos", "allí estaremos",
+   ]
+   NEGATIONS_ES = ["no", "nunca", "tampoco"]
+   YES_ES = ["sí", "correcto", "así es", "claro", "exacto", "eso es"]
+   NO_ES = ["no", "incorrecto"]
+   KEEP_ES = [
+       "no cancele", "no la cancele", "no cancelen", "no la cancelen", "déjela",
+       "mejor no", "olvídelo", "sí puedo ir", "ahí estaré",
+   ]
+   NEW_APPOINTMENT_ES = [
+       "nueva cita", "otra cita", "otro día", "otra hora", "otro horario", "otra fecha",
+       "reprogramar", "cambiar", "solo si", "sólo si", "primero", "hasta",
+   ]
+   CANCEL_NOW_ES = [
+       "cancelar ahora", "cancélela ahora", "cancélela", "cancelarla", "ahora mismo",
+       "de todos modos", "de todas formas", "adelante", "cancelar", "cancele", "cancela",
+   ]
+
+   # All the lists, by language. The checks above pick the right set with WORDS[lang].
+   WORDS = {
+       "en": {"reschedule": RESCHEDULE_PHRASES, "cancel": CANCEL_PHRASES,
+              "confirm": CONFIRM_PHRASES, "negations": NEGATIONS,
+              "yes": YES_WORDS, "no": NO_WORDS, "keep": KEEP_PHRASES,
+              "new_appointment": NEW_APPOINTMENT_PHRASES, "cancel_now": CANCEL_NOW_PHRASES,
+              "switch": ["español", "espanol", "spanish", "no hablo"]},
+       "es": {"reschedule": RESCHEDULE_ES, "cancel": CANCEL_ES,
+              "confirm": CONFIRM_ES, "negations": NEGATIONS_ES,
+              "yes": YES_ES, "no": NO_ES, "keep": KEEP_ES,
+              "new_appointment": NEW_APPOINTMENT_ES, "cancel_now": CANCEL_NOW_ES,
+              "switch": ["english"]},
+   }
+   ```
+   `match_words` uses `WORDS` even though `WORDS` comes later in the file. That's fine: Python looks it up only when the function runs, and by then the whole file is loaded.
+4. At the very end, in `understand_reply`, the first two lines become:
+   ```python
+   def understand_reply(transcript: str, lang: str = "en") -> Intent:
+       intent = match_words(transcript, lang)
+   ```
+
+`lang: str = "en"` means "English if no one says otherwise". So your English tests keep working unchanged.
+
+**Step 3: `backend/app/conversation/flow.py`.** Replace the whole file with:
+```python
+"""Decide what to say and do next in the conversation, in English or Spanish."""
+
+import logging
+from dataclasses import dataclass
+
+from app.conversation.intent import cancel_choice, understand_reply, wants_other_language, yes_or_no
+from app.conversation.texts import HINTS, OTHER, TEXT, VOICE, lang_from, spoken_time
+from app.pbx.models import Call, CallAnswer, ListenSettings
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Conversation:
+    """Where one call is in the conversation."""
+    stage: str = "question"  # "question", "cancel_choice" or "cancel_confirm"
+    silences: int = 0
+    result: str | None = None  # "CONFPHONE" (confirmed) or "CANCPHONE" (cancelled)
+    lang: str = "en"  # "en" or "es": the language we speak on this call
+    switched: bool = False  # True once the patient asked for the other language
+
+# One Conversation per attempt_id. In memory for now; moves to the database in B7.
+_conversations: dict[str, Conversation] = {}
+
+
+def get_conversation(attempt_id: str) -> Conversation:
+    return _conversations.setdefault(attempt_id, Conversation())
+
+
+def lang_of(call: Call) -> str:
+    """The language we speak on this call right now."""
+    conv = _conversations.get(call.attempt_id)  # .get: don't start a conversation here
+    return conv.lang if conv else lang_from(call.language)
+
+
+# ---------- Building sentences ----------
+
+def appointment_details(call: Call, lang: str) -> str:
+    sentences = []
+    for patient in call.patients:
+        first_name = patient.patient_name.split()[0]
+        for appt in patient.appointments:
+            # We say arrival_datetime as the appointment time. For a late or new patient it's
+            # earlier than the real visit, and we don't say "arrive early" (manager's answer, Q7).
+            sentences.append(TEXT[lang]["has_appointment"].format(
+                name=first_name, provider=appt.provider, facility=appt.facility,
+                when=spoken_time(appt.arrival_datetime, lang)))
+    return " ".join(sentences)
+
+
+def appointment_count(call: Call) -> int:
+    return sum(len(p.appointments) for p in call.patients)
+
+
+def first_visit_time(call: Call, lang: str) -> str:
+    """The time we told the patient (see appointment_details)."""
+    return spoken_time(call.patients[0].appointments[0].arrival_datetime, lang)
+
+
+def opening(call: Call, lang: str, offer_switch: bool) -> str:
+    """Greeting + appointment(s) + the question, and maybe "Para español, diga español"."""
+    parts = [TEXT[lang]["greeting"], appointment_details(call, lang), TEXT[lang]["question"]]
+    if offer_switch:
+        parts.append(TEXT[lang]["switch"])
+    return " ".join(parts)
+
+
+def main_question(conv: Conversation) -> str:
+    """The question again. The language offer too, unless the patient already switched."""
+    t = TEXT[conv.lang]
+    return t["question"] if conv.switched else f"{t['question']} {t['switch']}"
+
+
+def cancel_choice_question(call: Call, lang: str) -> str:
+    """Asked once the patient says they want to cancel (one appointment only)."""
+    return TEXT[lang]["cancel_choice"].format(when=first_visit_time(call, lang))
+
+
+def cancel_confirm_question(call: Call, lang: str) -> str:
+    """Asked once more before we really cancel."""
+    return TEXT[lang]["cancel_confirm"].format(when=first_visit_time(call, lang))
+
+
+def operator_note(reason: str, call: Call, lang: str) -> str:
+    """Short note for the operator, e.g. 'Wants to cancel: Test Patient, Wed 11/18 9:30 AM, Dr. Example'.
+    Always in English (staff read it), with the real visit time from eCW."""
+    patient = call.patients[0]
+    appt = patient.appointments[0]
+    when = f"{appt.visit_datetime:%a %m/%d} {appt.visit_datetime.hour % 12 or 12}:{appt.visit_datetime:%M} {'AM' if appt.visit_datetime.hour < 12 else 'PM'}"
+    note = f"{reason}: {patient.patient_name}, {when}, {appt.provider}"
+    if lang == "es":
+        note = f"[Spanish] {note}"  # so a Spanish-speaking staff member takes it
+    return note
+
+
+# ---------- Building answers ----------
+
+def listen(call: Call, say: str, hints: str = "main") -> CallAnswer:
+    lang = lang_of(call)
+    return CallAnswer(say=say, language=VOICE[lang], action="listen",
+                      listen=ListenSettings(hints=HINTS[lang][hints]))
+
+
+def hang_up(call: Call, say: str) -> CallAnswer:
+    return CallAnswer(say=say, language=VOICE[lang_of(call)], action="hangup")
+
+
+def transfer(call: Call, reason: str) -> CallAnswer:
+    log.info("attempt=%s transfer: %s", call.attempt_id, reason)  # the reason only, not the note
+    lang = lang_of(call)
+    return CallAnswer(
+        say=TEXT[lang]["hold"],
+        language=VOICE[lang], action="transfer",
+        transfer_to=call.operator_extension,
+        transfer_note=operator_note(reason, call, lang),
+    )
+
+
+# ---------- The conversation ----------
+
+def start(call: Call) -> CallAnswer:
+    """A person answered: greet, read the appointment, ask the question."""
+    conv = get_conversation(call.attempt_id)
+    conv.stage = "question"
+    conv.lang = lang_from(call.language)  # from eCW: es-US for Spanish patients
+    return listen(call, opening(call, conv.lang, offer_switch=True))
+
+
+def lost_track(call: Call) -> bool:
+    """True if this call never had "answered", e.g. the server restarted mid-call.
+    Then we don't know which question the patient is answering."""
+    return call.attempt_id not in _conversations
+
+
+def on_reply(call: Call, transcript: str) -> CallAnswer:
+    if lost_track(call):
+        return transfer(call, "Lost track of the call")
+    if not transcript.strip():
+        return on_no_input(call)
+    conv = get_conversation(call.attempt_id)
+    conv.silences = 0
+    t = TEXT[conv.lang]
+
+    # Step 3: we asked "Just to make sure: you want to cancel…? Is that right?"
+    if conv.stage == "cancel_confirm":
+        answer = yes_or_no(transcript, conv.lang)
+        log.info("attempt=%s final cancel check heard: %s", call.attempt_id, answer)
+        if answer == "yes":
+            conv.result = "CANCPHONE"
+            log.info("attempt=%s result: CANCPHONE", call.attempt_id)
+            return hang_up(call, t["cancelled"].format(when=first_visit_time(call, conv.lang)))
+        if answer == "no":
+            return transfer(call, "Said no when asked to confirm the cancel")
+        return transfer(call, "Wants to cancel, unclear at the final check")
+
+    # Step 2: we asked "Should we cancel it now, or only once you have a new appointment?"
+    if conv.stage == "cancel_choice":
+        choice = cancel_choice(transcript, conv.lang)
+        log.info("attempt=%s cancel choice heard: %s", call.attempt_id, choice)
+        if choice == "cancel_now":
+            conv.stage = "cancel_confirm"
+            return listen(call, cancel_confirm_question(call, conv.lang), "yes_no")
+        if choice == "new_appointment":
+            # The visit is NOT changed. Staff find a new time first, then cancel the old one.
+            return transfer(call, "Cancel once a new appointment is booked")
+        if choice == "keep":
+            conv.stage = "question"
+            return listen(call, f"{t['kept']} {t['question']}")
+        return transfer(call, "Wants to cancel, choice unclear")
+
+    # Step 1: we asked "Can you make it?"
+    # "Español" (or "English" on a Spanish call): say it all again in the other language. Once only.
+    if not conv.switched and wants_other_language(transcript, conv.lang):
+        conv.lang, conv.switched = OTHER[conv.lang], True
+        log.info("attempt=%s switched language to %s", call.attempt_id, conv.lang)
+        return listen(call, opening(call, conv.lang, offer_switch=False))
+
+    intent = understand_reply(transcript, conv.lang)
+    log.info("attempt=%s main question heard: %s", call.attempt_id, intent)
+    if intent == "confirm":
+        conv.result = "CONFPHONE"
+        log.info("attempt=%s result: CONFPHONE", call.attempt_id)
+        return hang_up(call, t["confirmed"])
+    if intent == "cancel":
+        if appointment_count(call) > 1:
+            # Several appointments on one call: a person sorts out which ones.
+            return transfer(call, "Wants to cancel (several appointments)")
+        conv.stage = "cancel_choice"
+        return listen(call, cancel_choice_question(call, conv.lang), "cancel")
+    if intent == "reschedule":
+        return transfer(call, "Wants to reschedule")
+    return transfer(call, "Unclear reply")
+
+
+def on_no_input(call: Call) -> CallAnswer:
+    if lost_track(call):
+        return transfer(call, "Lost track of the call")
+    conv = get_conversation(call.attempt_id)
+    conv.silences += 1
+    if conv.silences >= 2:
+        return transfer(call, "No answer")
+    sorry = TEXT[conv.lang]["didnt_hear"]
+    if conv.stage == "cancel_choice":
+        return listen(call, f"{sorry} {cancel_choice_question(call, conv.lang)}", "cancel")
+    if conv.stage == "cancel_confirm":
+        return listen(call, f"{sorry} {cancel_confirm_question(call, conv.lang)}", "yes_no")
+    return listen(call, f"{sorry} {main_question(conv)}")
+```
+What to notice:
+- `lang_of` uses `_conversations.get(...)`, not `get_conversation(...)`. A transfer for a "lost" call must not start a new conversation by accident (that would undo the B6.4 fix).
+- `main_question`: after a silence on the first question, the language offer is said again. A Spanish speaker who didn't understand the English may stay silent the first time.
+- The answers no longer use `call.language`. They use `VOICE[lang]`, because the language can change during the call.
+
+**Step 4: `backend/app/pbx/router.py`** (two changes)
+1. Under `from app.conversation import flow`, add:
+   ```python
+   from app.conversation.texts import TEXT, VOICE, lang_from
+   ```
+2. In the `voicemail` part, replace the `return CallAnswer(...)` (all 4 lines, from `return CallAnswer(` down to its closing `)`) with (8 spaces in front, under the comment):
+   ```python
+           lang = lang_from(call.language)
+           return CallAnswer(say=TEXT[lang]["voicemail"], language=VOICE[lang], action="hangup")
+   ```
+
+**Step 5: tests**
+1. In `backend/tests/test_intent.py`, the import line becomes:
+   ```python
+   from app.conversation.intent import cancel_choice, match_words, wants_other_language, yes_or_no
+   ```
+   and at the end of the file, add:
+   ```python
+   # ---------- Spanish ----------
+
+   @pytest.mark.parametrize("said, expected", [
+       ("Sí, ahí estaré", "confirm"),
+       ("claro que sí", "confirm"),
+       ("No puedo ir", "cancel"),
+       ("quiero cancelar", "cancel"),
+       ("necesito otro día", "reschedule"),
+       ("no estoy seguro", "unclear"),  # "no" + "seguro" -> mixed
+       ("¿qué?", "unclear"),
+       ("si puedo", "unclear"),  # "si" without the accent means "if"
+   ])
+   def test_match_words_spanish(said, expected):
+       assert match_words(said, "es") == expected
+
+
+   @pytest.mark.parametrize("said, expected", [
+       ("cancélela ahora", "cancel_now"),
+       ("solo si tengo otra cita", "new_appointment"),
+       ("no la cancele", "keep"),  # not cancel_now
+       ("ahora no", "unclear"),
+       ("sí", "unclear"),
+   ])
+   def test_cancel_choice_spanish(said, expected):
+       assert cancel_choice(said, "es") == expected
+
+
+   @pytest.mark.parametrize("said, expected", [
+       ("sí", "yes"), ("así es", "yes"), ("no", "no"), ("mmm", "unclear"),
+   ])
+   def test_yes_or_no_spanish(said, expected):
+       assert yes_or_no(said, "es") == expected
+
+
+   @pytest.mark.parametrize("said, lang, expected", [
+       ("español", "en", True),
+       ("Spanish please", "en", True),
+       ("no hablo inglés", "en", True),
+       ("yes", "en", False),
+       ("English", "es", True),
+       ("sí", "es", False),
+   ])
+   def test_wants_other_language(said, lang, expected):
+       assert wants_other_language(said, lang) == expected
+   ```
+2. Create `backend/tests/test_spanish.py`:
+   ```python
+   """Spanish calls, through the API like the PBX would."""
+   from datetime import datetime
+
+   import pytest
+   from fastapi.testclient import TestClient
+
+   from app.conversation.texts import spoken_time
+   from app.main import app
+   from app.pbx import router
+
+
+   @pytest.fixture
+   def post(monkeypatch):
+       """Send one POST /calls as the PBX would. Each test uses its own attempt_id."""
+       monkeypatch.setenv("PBX_API_KEY", "test-key")
+       monkeypatch.setenv("PBX_ALLOWED_IPS", "testclient")
+       client = TestClient(app)
+
+       def send(attempt_id, sequence, event, **extra):
+           body = {"attempt_id": attempt_id, "sequence": sequence, "event": event,
+                   "occurred_at": "2026-11-25T09:00:00-05:00", **extra}
+           return client.post("/api/pbx/v1/calls", json=body,
+                              headers={"X-API-Key": "test-key"}).json()
+       return send
+
+
+   def fake_call(monkeypatch, attempt_id, language):
+       """A copy of the fake call under its own attempt_id, in the given language."""
+       call = router.FAKE_CALLS[0].model_copy(update={"attempt_id": attempt_id, "language": language})
+       monkeypatch.setattr(router, "FAKE_CALLS", [call])
+
+
+   @pytest.mark.parametrize("hour, minute, expected", [
+       (9, 30, "miércoles 18 de noviembre a las 9:30 de la mañana"),
+       (13, 0, "miércoles 18 de noviembre a la 1:00 de la tarde"),
+   ])
+   def test_spoken_time_in_spanish(hour, minute, expected):
+       assert spoken_time(datetime(2026, 11, 18, hour, minute), "es") == expected
+
+
+   def test_a_spanish_call_is_in_spanish(monkeypatch, post):
+       fake_call(monkeypatch, "a-test-0004", "es-US")
+       answer = post("a-test-0004", 1, "answered")
+       assert answer["language"] == "es-US"
+       assert "tiene una cita" in answer["say"]
+       assert "For English, say English." in answer["say"]
+       answer = post("a-test-0004", 2, "reply", transcript="Sí, ahí estaré")
+       assert answer["action"] == "hangup"
+       assert "confirmada" in answer["say"]
+
+
+   def test_espanol_switches_an_english_call_to_spanish(monkeypatch, post):
+       fake_call(monkeypatch, "a-test-0005", "en-US")
+       assert "Para español, diga español." in post("a-test-0005", 1, "answered")["say"]
+       answer = post("a-test-0005", 2, "reply", transcript="español")
+       assert answer["language"] == "es-US"
+       assert "tiene una cita" in answer["say"]
+       assert "For English" not in answer["say"]  # switch once only
+       assert "cancelamos ahora" in post("a-test-0005", 3, "reply", transcript="quiero cancelar")["say"]
+       assert "Es correcto" in post("a-test-0005", 4, "reply", transcript="cancélela ahora")["say"]
+       answer = post("a-test-0005", 5, "reply", transcript="sí")
+       assert answer["action"] == "hangup"
+       assert "cancelada" in answer["say"]
+
+
+   def test_spanish_transfer_tells_the_operator(monkeypatch, post):
+       fake_call(monkeypatch, "a-test-0006", "es-US")
+       post("a-test-0006", 1, "answered")
+       answer = post("a-test-0006", 2, "reply", transcript="¿qué?")
+       assert answer["action"] == "transfer"
+       assert answer["say"].startswith("Por favor espere")
+       assert answer["transfer_note"].startswith("[Spanish]")
+
+
+   def test_spanish_voicemail_has_no_patient_details(monkeypatch, post):
+       fake_call(monkeypatch, "a-test-0007", "es-US")
+       answer = post("a-test-0007", 1, "voicemail")
+       assert answer["language"] == "es-US"
+       assert "devuélvanos la llamada" in answer["say"]
+       assert "Test" not in answer["say"]
+   ```
+
+**Check it worked:**
+- `uv run pytest`: expected `88 passed` (59 + 23 word-list tests + 6 Spanish call tests).
+- In `/docs` (the fake call is English):
+  - POST `answered`. The `say` ends with "Para español, diga español." and reads the time as **9:15**.
+  - POST `reply` with `"transcript": "español"`. You get the same text in Spanish, with `"language": "es-US"`.
+  - POST `reply` with `"transcript": "sí"` → `hangup`, "su cita está confirmada".
+  - To try a call that is Spanish from the start, change `language="en-US"` to `"es-US"` in `FAKE_CALLS` in `router.py`, restart, and send `answered` with a **new** `attempt_id`. Change it back afterwards.
+- VS Code saves files as UTF-8 (bottom right of the window). Keep it that way, or the accents break.
+
+**Commit:**
+```powershell
+git add -A
+git status          # .env and logs/ must NOT be in the list
+git commit -m "Add Spanish calls; read the arrival time as the appointment time"
+git push
+```
+
 ### B7. Connect to SQL Server
 - [ ] Done
 
@@ -1877,6 +3044,32 @@ git push
 
 ## C. Open items
 
+### Manager's answers (received 2026-11-29)
+
+| # | Question | Answer | What it changes | When |
+|---|---|---|---|---|
+| 1 | Sunday visits: when to call? | Friday. | The Friday run also takes Sunday visits. Friday calls stop at 12 PM, so only the 9 AM try fits (follow-up a). | B7 |
+| 2 | Same-day reminders | 8–10 AM visits: the evening before. From 10 AM on: the same day. She asks: can same-day reminders be text only? | The reminder schedule. Texts need an SMS service with a BAA, which isn't built (follow-up b). | B7 / later |
+| 3 | Retries | 2 more tries if no answer: 9 AM, then 2 PM, then 7 PM. | Up to 3 attempts per call. Calls can go out until at least 7 PM. | B7 |
+| 4 | Lab and vaccine visits | Vaccines (IMM) yes, lab no. | A visit-type filter in the query. | B7 (SQL) |
+| 5 | Excluded departments | Also leave out Wellness Center, Rehab and BH. Eye doctors / optometrists **are** called. She asks what "Optical" means. | 3 more departments in the exclusion list. Optical: follow-up c. | B7 (SQL) |
+| 6 | Do-not-contact / no working phone | Call all patients. | ⚠️ Follow-up d before building. | B7 |
+| 7 | Late patients: department or age? | By the department they're seen in (pediatric providers run a 10-minute schedule). Don't say "come early": say the earlier time **as** the appointment time, and only if the notes show they were told earlier. | ✅ Reading the time: B6.5. The query works out the earlier time by department, and only with the note (follow-up e). | B6.5 + B7 (SQL) |
+| 8 | New patients | Same rules as late patients. | Same as 7. | B7 (SQL) |
+| 9 | Provider names | MD or DO: "Dr. Lastname". PA, NP, FNP or anything else: the full name. | The query builds `provider` from the credentials. | B7 (SQL) |
+| 10 | Family calls | Same phone number. Call all phone numbers. | Group by phone. "All numbers": follow-up f. | B7 |
+
+**Follow-up questions to send back:**
+- **a. Sunday visits:** Friday calls stop at 12 PM, so the 2 PM and 7 PM retries can't happen. Retry at 11 AM instead, or call on Thursday?
+- **b. Reminders:** for 8–10 AM visits, is the evening reminder a second call on top of the day-before confirmation call? For text-only reminders: does Refuah already use an SMS service with a BAA?
+- **c. Optical** (for you first): in eCW, look at which specialties the query leaves out as "Optical" (`02_day_prior_confirmation_list.sql`). Then reply: "optometry is called; only ___ is left out."
+- **d. Do-not-contact patients:** "call everyone" includes patients who asked not to be called. Ask compliance first: an opt-out request may have to be honored (TCPA). Patients with no working number can't be called. Who should get that list?
+- **e. The note for late and new patients:** where in eCW is "told to come earlier" written (which field, which words)? The query must find it reliably.
+- **f. "Call all phone numbers":** in which order (cell first?), and do we stop once someone answers? Every number at 9, 2 and 7 could mean 9 calls.
+- **g. Spanish:** who checks the Spanish wording (`texts.py`, B6.5)? Is there a Spanish-speaking extension for transfers, or the same one?
+
+### Still open
+
 | | Task | How |
 |---|---|---|
 | [ ] | Filter out test patients in the day-prior query | In `02_day_prior_confirmation_list.sql`, the `vw_TestPatients` join needs `AND tp.patientId IS NULL` in the WHERE clause (or the reverse, for allowlist testing). Ask Claude to walk through it. |
@@ -1890,11 +3083,17 @@ git push
 | [ ] | Which holiday days block calls? | Before B6.0, ask your manager. The app blocks Yom Tov, Yom Kippur, and each eve from 12:00 PM. Ask about Chol Hamoed, Purim, Chanukah and fast days (Tisha B'Av, etc.): allowed or blocked? |
 | [ ] | Family calls with several appointments | For now, a cancel on a call with more than one appointment goes to an operator. Decide later if the call should ask about each appointment. |
 | [ ] | Manager's answer on the team's GitHub setup | If there's a company organization, move the repo there: repo **Settings → Transfer ownership**. History is kept. |
+| [ ] | How close to the visit can we still call? | B6.4 skips a call if the visit starts in 30 minutes or less (`MIN_LEAD` in `eligibility.py`). Ask your manager if 30 minutes is right, for the 8 AM same-day calls especially. |
+| [ ] | Calling hours (earliest and latest time) | Partly answered (Q3): tries at 9 AM, 2 PM and 7 PM. Confirm 9 AM as the earliest and the latest end time. **Missing in the code.** The API blocks Shabbat, holidays and Friday/eve afternoons, but not "too early" or "too late" on a regular day. Ask: what time can calls start, and when must they end? Then add it to `no_contact.py` (reason `outside_calling_hours`, already in the PBX doc). |
+| [ ] | Spanish wording checked | B6.5 has a first draft in `texts.py` and the Spanish word lists in `intent.py`. A Spanish speaker at Refuah must check them before go-live (follow-up g). |
+| [ ] | Voicemail: no-show notice? | The voicemail message has no patient details. For high-priority visits, should it add a general "missed visits may…" notice? Ask your manager. |
+| [x] | Retries | Answered (Q3): 9 AM, 2 PM, 7 PM. Built in B7. |
+| [ ] | A test phone for the first real PBX calls | The fake call uses `+18455550100` (a fake number). For section D you need a real phone you own. Keep that number in `.env` only, never in Git. |
 | [ ] | Clean up the docs | Regenerate `DEVELOPMENT_PLAN.html` from the `.md`, and delete the outdated `PROJECT_PLAN.md` (`git rm docs/PROJECT_PLAN.md`, then commit). |
 
 ---
 
-## D. PBX side (FreePBX): after the API is finished
+## D. PBX side (FreePBX): after B5.8, before B7
 
 **Start this only when B1–B9 are done.** You'll set up the PBX yourself. The PBX is **FreePBX**, which runs on **Asterisk** (the phone engine). FreePBX has no ready-made "call this API" feature, so the PBX side is a small Python program you write, the **PBX connector**. Our API doesn't change: the connector simply does what `PBX_INTEGRATION_API.md` says the PBX does.
 
@@ -1921,6 +3120,8 @@ FreePBX server
 - [ ] **Text-to-speech** (the voice the patient hears): built-in Flite (free, robotic) or a cloud voice (Azure, Google, AWS; much more natural).
 - [ ] **Speech-to-text** (turning the patient's reply into text): first check whether the **Grok setup already on FreePBX** can do it (Refuah has a Grok BAA). Other choices: **local Whisper** on our own server (no data leaves; needs a stronger server) or another **cloud** service (Azure, Google, AWS). ⚠️ The patient's voice is patient data, so **any cloud service needs a BAA**. Ask IT/compliance.
 - [ ] Both must support **English and Spanish**.
+- [ ] **The language can change during a call** (the patient says "español", B6.5). Use the `language` of **each answer** for the voice and for listening to the next reply, not only the call's `language`.
+- [ ] Listen to how the English voice says "Para español, diga español." If it sounds bad, tell Claude: the API can send that sentence separately, to be played with the Spanish voice.
 
 #### D2. Test call by hand
 - [ ] Create a test extension or use your own phone. Make Asterisk call it and play a fixed sentence. This proves dialing and text-to-speech work. Fake data only.
