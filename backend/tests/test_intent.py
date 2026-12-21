@@ -13,6 +13,11 @@ from app.conversation.intent import cancel_choice, match_words, yes_or_no
     ("yes but I need to reschedule", "unclear"),  # mixed -> AI or operator
     ("what?", "unclear"),
     ("I know", "unclear"),  # "know" must not count as "no"
+    ("I'm not sure", "unclear"),  # "sure" alone would be a confirm
+    ("of course not", "unclear"),
+    ("I don't think I'll be there", "unclear"),
+    ("I dont know if we'll be there", "unclear"),
+
 ])
 def test_match_words(said, expected):
     assert match_words(said) == expected

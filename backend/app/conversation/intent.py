@@ -29,6 +29,10 @@ CONFIRM_PHRASES = [
     "confirm", "yes", "yeah", "yep", "sure", "ok", "okay", "i'll be there",
     "we'll be there", "will be there", "see you", "correct", "absolutely", "of course",
 ]
+# A confirm word next to one of these is not a confirm: "not sure", "of course not",
+# "I don't think I'll be there". (Speech-to-text often drops the apostrophe: "dont".)
+NEGATIONS = ["not", "don't", "dont", "doesn't", "doesnt", "never", "isn't", "isnt"]
+
 YES_WORDS = ["yes", "yeah", "yep", "correct", "right", "sure", "that's right"]
 NO_WORDS = ["no", "nope", "not", "wrong", "incorrect"]
 
@@ -58,6 +62,8 @@ def match_words(transcript: str) -> Intent:
         )
         if contains_any(text, phrases)
     ]
+    if found == ["confirm"] and contains_any(text, NEGATIONS):
+        return "unclear"
     return found[0] if len(found) == 1 else "unclear"
 
 

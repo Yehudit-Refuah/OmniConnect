@@ -1,6 +1,6 @@
 import logging
 
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -8,7 +8,7 @@ from app.security import require_pbx
 
 from app.conversation import flow
 
-from app.rules.no_contact import can_call_now, current_blocked_days, next_block
+from app.rules.no_contact import CLINIC_TZ, can_call_now, current_blocked_days, next_block
 
 from app.rules.eligibility import check_call, current_visits
 
@@ -17,6 +17,10 @@ from app.pbx.models import (Appointment, Call, CallAnswer, CallBatch,
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/pbx/v1", dependencies=[Depends(require_pbx)])
+
+# The fake visit is always tomorrow at 9:30 AM, so you can test on any day.
+# (It's worked out when the server starts: restart it if it runs overnight.)
+FAKE_VISIT = datetime.combine(datetime.now(CLINIC_TZ).date() + timedelta(days=1), time(9, 30), CLINIC_TZ)
 
 FAKE_CALLS = [
     Call(
@@ -27,7 +31,7 @@ FAKE_CALLS = [
         phone="+18455550100",
         language="en-US",
         operator_extension="1100",
-        do_not_call_after=datetime.fromisoformat("2026-11-17T20:00:00-05:00"),
+        do_not_call_after=FAKE_VISIT - timedelta(hours=1),
         patients=[
             Patient(
                 patient_name="Test Patient",
@@ -35,8 +39,8 @@ FAKE_CALLS = [
                 appointments=[
                     Appointment(
                         appointment_id=1001,
-                        visit_datetime=datetime.fromisoformat("2026-11-18T09:30:00-05:00"),
-                        arrival_datetime=datetime.fromisoformat("2026-11-18T09:15:00-05:00"),
+                        visit_datetime=FAKE_VISIT,
+                        arrival_datetime=FAKE_VISIT - timedelta(minutes=15),
                         facility="Test Facility",
                         facility_address="1 Test St, Spring Valley, NY 10977",
                         provider="Dr. Example",
@@ -56,13 +60,16 @@ def get_calls(limit: int = 50):
     blocked = current_blocked_days()
     if not can_call_now(now, blocked):
         calls = []  # Shabbat, a holiday, or after 12:00 PM on a Friday or holiday eve
+        log.info("GET /calls: no-contact time, no calls handed out")
     else:
         # Tell the PBX to stop by the next blocked time, if that comes first.
         stop = next_block(now, blocked)
         calls = [
             c.model_copy(update={"do_not_call_after": min(c.do_not_call_after, stop)})
             for c in FAKE_CALLS[:limit]
+            if c.do_not_call_after > now  # past its deadline: don't hand it out
         ]
+        log.info("GET /calls: %d call(s) handed out", len(calls))
     return CallBatch(batch_id="test-batch", generated_at=now, calls=calls)
 
 # Answers we already gave, so a repeated POST gets the same answer.
@@ -85,26 +92,34 @@ def post_call_event(event: CallEvent):
     """The PBX reports what happened; we answer what to say and do next."""
     key = (event.attempt_id, event.sequence)
     if key in _answers:
+        log.info("attempt=%s seq=%d %s: sent again, same answer", event.attempt_id, event.sequence, event.event)
         return _answers[key]
 
     call = find_call(event.attempt_id)
     if call is None:
+        log.warning("attempt=%s seq=%d %s: unknown attempt_id", event.attempt_id, event.sequence, event.event)
         raise HTTPException(status_code=404, detail="Unknown attempt_id")
 
     answer = answer_event(event, call)
     _answers[key] = answer
+    # One line per event. Only IDs and labels: never the transcript or the transfer note.
+    log.info("attempt=%s seq=%d %s -> %s %s", event.attempt_id, event.sequence,
+             event.event, answer.action, answer.reason or event.outcome or "")
     return answer
 
 
 def answer_event(event: CallEvent, call: Call) -> CallAnswer:
     """Fixed answers for now. B5 replaces the conversation parts."""
     if event.event == "dialing":
-    # Last check right before the phone rings: the time may have passed since GET.
-        if not can_call_now(datetime.now().astimezone(), current_blocked_days()):
+        # Last checks right before the phone rings: things may have changed since GET.
+        now = datetime.now().astimezone()
+        if not can_call_now(now, current_blocked_days()):
             return CallAnswer(action="skip", reason="no_contact_day")
-        # Is the visit still pending? It may have been cancelled, confirmed or moved since GET.
+        if now >= call.do_not_call_after:
+            return CallAnswer(action="skip", reason="outside_calling_hours")  # the PBX is late
+        # Is the visit still pending, and still ahead? It may have been cancelled, confirmed or moved.
         try:
-            checked = check_call(call, current_visits(call))
+            checked = check_call(call, current_visits(call), now)
         except Exception:
             log.exception("Visit status check failed for %s", call.attempt_id)
             return CallAnswer(action="skip", reason="status_check_failed")  # not sure -> don't call

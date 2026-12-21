@@ -18,3 +18,7 @@ frontend/dist/
 *.csv
 *.xlsx
 exports/
+
+# Log files (they stay on the server)
+logs/
+*.log

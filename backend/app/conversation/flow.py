@@ -1,5 +1,6 @@
 """Decide what to say and do next in the conversation."""
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -10,6 +11,8 @@ QUESTION = "Can you make it? Please say confirm, cancel, or reschedule."
 MAIN_HINTS = ["confirm", "cancel", "reschedule", "yes", "no"]
 CANCEL_HINTS = ["cancel now", "new appointment", "keep it"]
 YES_NO_HINTS = ["yes", "no"]
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -84,6 +87,7 @@ def listen(call: Call, say: str, hints: list[str] = MAIN_HINTS) -> CallAnswer:
 
 
 def transfer(call: Call, reason: str) -> CallAnswer:
+    log.info("attempt=%s transfer: %s", call.attempt_id, reason)  # the reason only, not the note
     return CallAnswer(
         say="Please hold while I transfer you to a staff member.",
         language=call.language, action="transfer",
@@ -102,7 +106,15 @@ def start(call: Call) -> CallAnswer:
     return listen(call, say)
 
 
+def lost_track(call: Call) -> bool:
+    """True if this call never had "answered", e.g. the server restarted mid-call.
+    Then we don't know which question the patient is answering."""
+    return call.attempt_id not in _conversations
+
+
 def on_reply(call: Call, transcript: str) -> CallAnswer:
+    if lost_track(call):
+        return transfer(call, "Lost track of the call")
     if not transcript.strip():
         return on_no_input(call)
     conv = get_conversation(call.attempt_id)
@@ -111,8 +123,10 @@ def on_reply(call: Call, transcript: str) -> CallAnswer:
     # Step 3: we asked "Just to make sure: you want to cancel…? Is that right?"
     if conv.stage == "cancel_confirm":
         answer = yes_or_no(transcript)
+        log.info("attempt=%s final cancel check heard: %s", call.attempt_id, answer)
         if answer == "yes":
             conv.result = "CANCPHONE"
+            log.info("attempt=%s result: CANCPHONE", call.attempt_id)
             return CallAnswer(
                 say=(f"Your appointment on {first_visit_time(call)} has been cancelled. "
                      "Thank you for letting us know. Goodbye."),
@@ -125,6 +139,7 @@ def on_reply(call: Call, transcript: str) -> CallAnswer:
     # Step 2: we asked "Should we cancel it now, or only once you have a new appointment?"
     if conv.stage == "cancel_choice":
         choice = cancel_choice(transcript)
+        log.info("attempt=%s cancel choice heard: %s", call.attempt_id, choice)
         if choice == "cancel_now":
             conv.stage = "cancel_confirm"
             return listen(call, cancel_confirm_question(call), YES_NO_HINTS)
@@ -138,8 +153,10 @@ def on_reply(call: Call, transcript: str) -> CallAnswer:
 
     # Step 1: we asked "Can you make it?"
     intent = understand_reply(transcript)
+    log.info("attempt=%s main question heard: %s", call.attempt_id, intent)
     if intent == "confirm":
         conv.result = "CONFPHONE"
+        log.info("attempt=%s result: CONFPHONE", call.attempt_id)
         return CallAnswer(
             say="Thank you, your appointment is confirmed. We look forward to seeing you. Goodbye.",
             language=call.language, action="hangup",
@@ -156,6 +173,8 @@ def on_reply(call: Call, transcript: str) -> CallAnswer:
 
 
 def on_no_input(call: Call) -> CallAnswer:
+    if lost_track(call):
+        return transfer(call, "Lost track of the call")
     conv = get_conversation(call.attempt_id)
     conv.silences += 1
     if conv.silences >= 2:

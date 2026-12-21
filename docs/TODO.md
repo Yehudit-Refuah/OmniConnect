@@ -1,22 +1,67 @@
 # OmniConnect: Summary and step-by-step to-do list
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-01*
 
 Tick a box (`[ ]` becomes `[x]`) when a step is done. Run all commands in the VS Code terminal (**Terminal → New Terminal**), with the `OmniConnect` folder open (**File → Open Folder**).
 
-> ### 📍 You are here: **understanding the parts** (a pause before the next build step)
-> - ✅ B1–B5.7 and B6 (B6.0, B6.1, B6.2), all pushed. `uv run pytest`: `47 passed`.
+> ### 📍 You are here: **commit B6.3 + B6.4, then B6.5 Spanish**
+> - ✅ B1–B5.7 and B6.0–B6.2, all pushed. The misspelled `secutity.py` is gone (commit "Fix dial indentation, remove misspelled security.py, update docs").
+> - ✅ B6.3 logging and B6.4 fixes are in your files. `uv run pytest`: `59 passed`. **Not committed yet:** see the commit at the end of B6.4.
 > - ✅ "Switch the AI step from Claude to Grok" (pushed): our API asks Grok itself, off by default. That's the older plan; B5.8 replaces it.
 > - 📨 Your manager answered the 10 questions. They're in section C ("Manager's answers"), with follow-up questions to send back.
-> - 🧹 `backend/app/secutity.py` is still in Git (the `git rm` didn't run). Run `git rm backend/app/secutity.py`, then commit "Remove misspelled copy of security.py".
+> - 💡 Lessons from B6.3/B6.4 (2026-11-30): when a step says "replace", delete the old lines first, then paste. Check file names letter by letter (`logging_setup.py`, `test_call_safety.py`). Use spaces, never tabs (bottom bar of VS Code → **Indent Using Spaces**). `logs/omniconnect.log` is a file the app makes itself: don't create it.
 >
 > **The order from here (your choice, 2026-11-25):**
-> 1. **B6.3**: logging (a diary of every call, with no patient data).
-> 2. **B6.4**: fixes from the code review (late calls, "not sure", lost conversations).
-> 3. **B6.5**: Spanish calls (and reading the arrival time as the appointment time).
-> 4. **B5.8**: use the PBX's Grok answer (`ai_intent`). Small, and the PBX connector needs it.
-> 5. **Section D: the PBX side.** It works against the API's fake call, so no database is needed yet. Start with D0 (find out first).
-> 6. **At the end, the database:** B7 (SQL Server), B8 (more tests, fake PBX), B9 (write CONFPHONE / CANCPHONE back to eCW).
+> 1. ~~**B6.3**: logging~~ ✅ and ~~**B6.4**: fixes from the code review~~ ✅ (commit them).
+> 2. ⏭️ **B6.5**: Spanish calls (and reading the arrival time as the appointment time). Expected: `88 passed`.
+> 3. **B5.8**: use the PBX's Grok answer (`ai_intent`). Small, and the PBX connector needs it.
+> 4. **Section D: the PBX side.** It works against the API's fake call, so no database is needed yet. Start with D0 (find out first).
+> 5. **At the end, the database:** B7 (SQL Server), B8 (more tests, fake PBX), B9 (write CONFPHONE / CANCPHONE back to eCW).
+
+---
+
+## 📋 Project tasks (for Monday 2026-12-07)
+
+**Setup**
+- [x] Git and the private GitHub repo (A)
+- [x] Backend project, health check (B1)
+
+**The API**
+- [x] GET /calls with a fake call (B2)
+- [x] POST /calls: receive call events (B3)
+- [x] Security: API key and IP allowlist (B4)
+- [x] Conversation: confirm, cancel (with the double-check), reschedule, transfer (B5.1–B5.7)
+- [x] No calls on Shabbat, Yom Tov, or Friday/eve afternoons (B6.0–B6.1)
+- [x] Check the visit again right before dialing (B6.2)
+- [x] Logging with no patient data (B6.3)
+- [x] Fixes from the code review (B6.4)
+- [ ] Commit B6.3 + B6.4
+- [ ] Spanish calls (B6.5)
+- [ ] Use the PBX's Grok answer for unclear replies (B5.8)
+
+**Decisions and follow-ups (section C)**
+- [x] Manager's answers to the first 10 questions
+- [ ] Note the answers from the 2026-11-30 meeting (questions a–m in `STATUS_2026-11-30.md`)
+- [ ] Optical: which department is left out
+- [ ] Compliance: patients who asked not to be called
+- [ ] Grok BAA covers this use
+- [ ] Spanish wording checked by a Spanish speaker
+
+**The phone system: FreePBX (D)**
+- [ ] Find out from IT: version, server access, IP, Grok setup, caller ID (D0)
+- [ ] Choose the voice and speech-to-text (D1)
+- [ ] Test call by hand (D2)
+- [ ] The connector: run a call, get the calls (D3–D4)
+- [ ] Test end to end with test phones (D5)
+
+**The database: eCW (B7–B9)**
+- [ ] Real call list from eCW, with the manager's rules (B7)
+- [ ] More tests and a fake PBX (B8)
+- [ ] Write CONFPHONE / CANCPHONE back to eCW (B9)
+
+**Go-live**
+- [ ] Test patients only (allowlist mode)
+- [ ] Approval, then everyone
 
 ---
 
@@ -1415,7 +1460,7 @@ git push
 - [ ] The PBX connector sends `ai_intent` (section D3).
 
 ### B6. Safety checks, logging and Spanish
-- [ ] Done (B6.0, B6.1, B6.2 ✅; B6.3 logging, B6.4 fixes and B6.5 Spanish left)
+- [ ] Done (B6.0–B6.4 ✅; B6.5 Spanish left)
 
 **What you get:** no calls are handed out from 12:00 PM on Fridays and holiday eves, or on Saturdays and holidays.
 
@@ -1846,7 +1891,7 @@ git push
 **In B7:** `current_visits` runs `db/ecw/04_visit_status_now.sql` for the call's appointment IDs, with a short timeout (about 3 seconds). It turns `date` + `startTime` into a `visit_datetime` with the clinic's time zone, the same way the morning list does, so the two can be compared.
 
 #### B6.3 Logging: a diary of what the app did
-- [ ] Done
+- [x] Done (`48 passed`; committed together with B6.4)
 
 **What you get:** every step of every call is written down, in the terminal and in `backend/logs/omniconnect.log`. When something goes wrong ("why was this patient sent to an operator?"), you look it up instead of guessing.
 
@@ -2103,7 +2148,7 @@ git push
 - Whenever you add a log line, ask: "could this show who the patient is, or what they said?" If yes, log the `attempt_id` instead.
 
 #### B6.4 Fixes from the code review
-- [ ] Done
+- [x] Done (`59 passed`; commit: "Add logging without patient data; fix review findings")
 
 **Do B6.3 first:** the tests in step 5 use the API the same way the B6.3 logging test does.
 
