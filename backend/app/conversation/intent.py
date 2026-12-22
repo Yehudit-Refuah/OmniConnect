@@ -40,7 +40,7 @@ NO_WORDS = ["no", "nope", "not", "wrong", "incorrect"]
 def normalize(text: str) -> str:
     """Lowercase, remove punctuation, fix common speech-to-text spellings."""
     text = text.lower().replace("\u2019", "'")  # curly apostrophe -> straight
-    text = re.sub(r"[^a-z0-9' ]+", " ", text)
+    text = re.sub(r"[^a-z0-9'áéíóúüñ ]+", " ", text)  # keep Spanish letters: "sí" is not "si"
     text = text.replace("cant ", "can't ").replace("wont ", "won't ")
     return " ".join(text.split())
 
@@ -50,27 +50,22 @@ def contains_any(text: str, phrases: list[str]) -> bool:
     return any(re.search(rf"\b{re.escape(p)}\b", text) for p in phrases)
 
 
-def match_words(transcript: str) -> Intent:
+def match_words(transcript: str, lang: str = "en") -> Intent:
     """Exactly one kind of answer found -> that answer. None or mixed -> unclear."""
+    words = WORDS[lang]
     text = normalize(transcript)
-    found = [
-        name
-        for name, phrases in (
-            ("reschedule", RESCHEDULE_PHRASES),
-            ("cancel", CANCEL_PHRASES),
-            ("confirm", CONFIRM_PHRASES),
-        )
-        if contains_any(text, phrases)
-    ]
-    if found == ["confirm"] and contains_any(text, NEGATIONS):
+    found = [name for name in ("reschedule", "cancel", "confirm")
+             if contains_any(text, words[name])]
+    if found == ["confirm"] and contains_any(text, words["negations"]):
         return "unclear"
     return found[0] if len(found) == 1 else "unclear"
 
 
-def yes_or_no(transcript: str) -> YesNo:
+def yes_or_no(transcript: str, lang: str = "en") -> YesNo:
     """For the cancel read-back question: is that right?"""
+    words = WORDS[lang]
     text = normalize(transcript)
-    yes, no = contains_any(text, YES_WORDS), contains_any(text, NO_WORDS)
+    yes, no = contains_any(text, words["yes"]), contains_any(text, words["no"])
     if yes and not no:
         return "yes"
     if no and not yes:
@@ -98,18 +93,68 @@ CANCEL_NOW_PHRASES = [
 ]
 
 
-def cancel_choice(transcript: str) -> CancelChoice:
+def cancel_choice(transcript: str, lang: str = "en") -> CancelChoice:
     """New appointment wins over keep, which wins over cancel now.
     So "cancel only if I get a new appointment" and "keep it until I have a new
     one" are new_appointment, and "don't cancel" is keep."""
+    words = WORDS[lang]
     text = normalize(transcript)
-    if contains_any(text, NEW_APPOINTMENT_PHRASES):
+    if contains_any(text, words["new_appointment"]):
         return "new_appointment"
-    if contains_any(text, KEEP_PHRASES):
+    if contains_any(text, words["keep"]):
         return "keep"
-    if contains_any(text, CANCEL_NOW_PHRASES):
+    if contains_any(text, words["cancel_now"]):
         return "cancel_now"
     return "unclear"
+
+
+def wants_other_language(transcript: str, lang: str) -> bool:
+    """English call: "español" / "Spanish". Spanish call: "English"."""
+    return contains_any(normalize(transcript), WORDS[lang]["switch"])
+
+# ---------- Spanish word lists ----------
+# TBD: a Spanish speaker at Refuah should check these, and add what real patients say.
+# "no" is in the cancel list, so "no estoy seguro" (cancel + "seguro") is mixed -> unclear.
+
+RESCHEDULE_ES = [
+    "reprogramar", "cambiar", "otro día", "otra hora", "otro horario", "otra fecha",
+    "más tarde", "más temprano",
+]
+CANCEL_ES = ["cancelar", "cancela", "cancele", "cancelo", "cancélela", "cancelarla", "no"]
+CONFIRM_ES = [
+    "confirmar", "confirmo", "confirmado", "sí", "claro", "por supuesto", "seguro",
+    "de acuerdo", "está bien", "ok", "okay", "correcto",
+    "ahí estaré", "allí estaré", "ahí estaremos", "allí estaremos",
+]
+NEGATIONS_ES = ["no", "nunca", "tampoco"]
+YES_ES = ["sí", "correcto", "así es", "claro", "exacto", "eso es"]
+NO_ES = ["no", "incorrecto"]
+KEEP_ES = [
+    "no cancele", "no la cancele", "no cancelen", "no la cancelen", "déjela",
+    "mejor no", "olvídelo", "sí puedo ir", "ahí estaré",
+]
+NEW_APPOINTMENT_ES = [
+    "nueva cita", "otra cita", "otro día", "otra hora", "otro horario", "otra fecha",
+    "reprogramar", "cambiar", "solo si", "sólo si", "primero", "hasta",
+]
+CANCEL_NOW_ES = [
+    "cancelar ahora", "cancélela ahora", "cancélela", "cancelarla", "ahora mismo",
+    "de todos modos", "de todas formas", "adelante", "cancelar", "cancele", "cancela",
+]
+
+# All the lists, by language. The checks above pick the right set with WORDS[lang].
+WORDS = {
+    "en": {"reschedule": RESCHEDULE_PHRASES, "cancel": CANCEL_PHRASES,
+           "confirm": CONFIRM_PHRASES, "negations": NEGATIONS,
+           "yes": YES_WORDS, "no": NO_WORDS, "keep": KEEP_PHRASES,
+           "new_appointment": NEW_APPOINTMENT_PHRASES, "cancel_now": CANCEL_NOW_PHRASES,
+           "switch": ["español", "espanol", "spanish", "no hablo"]},
+    "es": {"reschedule": RESCHEDULE_ES, "cancel": CANCEL_ES,
+           "confirm": CONFIRM_ES, "negations": NEGATIONS_ES,
+           "yes": YES_ES, "no": NO_ES, "keep": KEEP_ES,
+           "new_appointment": NEW_APPOINTMENT_ES, "cancel_now": CANCEL_NOW_ES,
+           "switch": ["english"]},
+}
 
 # ---------- 2. Grok (only when the words aren't clear) ----------
 
@@ -173,8 +218,8 @@ def ask_grok(transcript: str) -> Intent:
 
 # ---------- 3. The function the rest of the app uses ----------
 
-def understand_reply(transcript: str) -> Intent:
-    intent = match_words(transcript)
+def understand_reply(transcript: str, lang: str = "en") -> Intent:
+    intent = match_words(transcript, lang)
     if intent != "unclear" or not grok_enabled():
         return intent
     return ask_grok(transcript)

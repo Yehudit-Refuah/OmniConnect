@@ -1,22 +1,19 @@
 # OmniConnect: Summary and step-by-step to-do list
 
-*Last updated: 2026-12-01*
+*Last updated: 2026-12-22*
 
 Tick a box (`[ ]` becomes `[x]`) when a step is done. Run all commands in the VS Code terminal (**Terminal → New Terminal**), with the `OmniConnect` folder open (**File → Open Folder**).
 
-> ### 📍 You are here: **commit B6.3 + B6.4, then B6.5 Spanish**
-> - ✅ B1–B5.7 and B6.0–B6.2, all pushed. The misspelled `secutity.py` is gone (commit "Fix dial indentation, remove misspelled security.py, update docs").
-> - ✅ B6.3 logging and B6.4 fixes are in your files. `uv run pytest`: `59 passed`. **Not committed yet:** see the commit at the end of B6.4.
-> - ✅ "Switch the AI step from Claude to Grok" (pushed): our API asks Grok itself, off by default. That's the older plan; B5.8 replaces it.
-> - 📨 Your manager answered the 10 questions. They're in section C ("Manager's answers"), with follow-up questions to send back.
-> - 💡 Lessons from B6.3/B6.4 (2026-11-30): when a step says "replace", delete the old lines first, then paste. Check file names letter by letter (`logging_setup.py`, `test_call_safety.py`). Use spaces, never tabs (bottom bar of VS Code → **Indent Using Spaces**). `logs/omniconnect.log` is a file the app makes itself: don't create it.
+> ### 📍 You are here: **commit B6.5, then the fast path to a real test call**
+> - ✅ B1–B6.4 committed and pushed.
+> - ✅ B6.5 Spanish is in your files (Claude made the edits on 2026-12-22). `uv run pytest`: `88 passed`. **Not committed yet:** see the commit at the end of B6.5.
+> - 📨 Manager's answers are in section C. The follow-up questions (a–m) are in `STATUS_2026-11-30.md`.
+> - ⚡ **New way of working (2026-12-22), to go faster:** Claude edits the code and runs the tests. You read the changes (VS Code **Source Control** panel), ask about anything unclear, and run the commits yourself.
 >
-> **The order from here (your choice, 2026-11-25):**
-> 1. ~~**B6.3**: logging~~ ✅ and ~~**B6.4**: fixes from the code review~~ ✅ (commit them).
-> 2. ⏭️ **B6.5**: Spanish calls (and reading the arrival time as the appointment time). Expected: `88 passed`.
-> 3. **B5.8**: use the PBX's Grok answer (`ai_intent`). Small, and the PBX connector needs it.
-> 4. **Section D: the PBX side.** It works against the API's fake call, so no database is needed yet. Start with D0 (find out first).
-> 5. **At the end, the database:** B7 (SQL Server), B8 (more tests, fake PBX), B9 (write CONFPHONE / CANCPHONE back to eCW).
+> **The order from here (fast path to real testing):**
+> 1. ⏭️ **Commit B6.5**, and **send the IT email** (D0). IT's answers take the longest, so ask now.
+> 2. **Section D: the PBX side**, against the API's fake call with your own test phone (number in `.env` only). D1 voice + speech-to-text → D2 test call by hand → D3 connector. Goal: FreePBX calls your phone and runs the whole conversation.
+> 3. **Later:** B7–B9 (eCW), and B5.8 (Grok; it stays off until the BAA anyway).
 
 ---
 
@@ -35,8 +32,8 @@ Tick a box (`[ ]` becomes `[x]`) when a step is done. Run all commands in the VS
 - [x] Check the visit again right before dialing (B6.2)
 - [x] Logging with no patient data (B6.3)
 - [x] Fixes from the code review (B6.4)
-- [ ] Commit B6.3 + B6.4
-- [ ] Spanish calls (B6.5)
+- [x] Commit B6.3 + B6.4
+- [x] Spanish calls (B6.5): commit it
 - [ ] Use the PBX's Grok answer for unclear replies (B5.8)
 
 **Decisions and follow-ups (section C)**
@@ -1460,7 +1457,7 @@ git push
 - [ ] The PBX connector sends `ai_intent` (section D3).
 
 ### B6. Safety checks, logging and Spanish
-- [ ] Done (B6.0–B6.4 ✅; B6.5 Spanish left)
+- [x] Done (B6.0–B6.5 ✅)
 
 **What you get:** no calls are handed out from 12:00 PM on Fridays and holiday eves, or on Saturdays and holidays.
 
@@ -2437,7 +2434,7 @@ git push
 ```
 
 #### B6.5 Spanish calls
-- [ ] Done
+- [x] Done (`88 passed`, 2026-12-22)
 
 **What you get:** a patient whose language in eCW is Spanish hears the whole call in Spanish, and the app understands Spanish answers. An English call also offers *"Para español, diga español"*, in case eCW has the wrong language. Saying "español" repeats everything in Spanish (and "English" on a Spanish call switches to English). This works once per call.
 

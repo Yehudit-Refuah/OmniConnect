@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.security import require_pbx
 
 from app.conversation import flow
+from app.conversation.texts import TEXT, VOICE, lang_from
 
 from app.rules.no_contact import CLINIC_TZ, can_call_now, current_blocked_days, next_block
 
@@ -131,11 +132,8 @@ def answer_event(event: CallEvent, call: Call) -> CallAnswer:
            return flow.start(call)
     if event.event == "voicemail":
         # No names or visit details on voicemail: someone else may hear it.
-        return CallAnswer(
-            say="Hello, this is Refuah Health calling about an upcoming appointment. "
-                "Please call us back. Thank you.",
-            language=call.language, action="hangup",
-        )
+        lang = lang_from(call.language)
+        return CallAnswer(say=TEXT[lang]["voicemail"], language=VOICE[lang], action="hangup")
     if event.event == "reply":
            return flow.on_reply(call, event.transcript or "")
     if event.event == "no_input":

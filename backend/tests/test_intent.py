@@ -1,6 +1,6 @@
 import pytest
 
-from app.conversation.intent import cancel_choice, match_words, yes_or_no
+from app.conversation.intent import cancel_choice, match_words, wants_other_language, yes_or_no
 
 
 @pytest.mark.parametrize("said, expected", [
@@ -43,3 +43,49 @@ def test_cancel_choice(said, expected):
 ])
 def test_yes_or_no(said, expected):
     assert yes_or_no(said) == expected
+
+
+# ---------- Spanish ----------
+
+@pytest.mark.parametrize("said, expected", [
+    ("Sí, ahí estaré", "confirm"),
+    ("claro que sí", "confirm"),
+    ("No puedo ir", "cancel"),
+    ("quiero cancelar", "cancel"),
+    ("necesito otro día", "reschedule"),
+    ("no estoy seguro", "unclear"),  # "no" + "seguro" -> mixed
+    ("¿qué?", "unclear"),
+    ("si puedo", "unclear"),  # "si" without the accent means "if"
+])
+def test_match_words_spanish(said, expected):
+    assert match_words(said, "es") == expected
+
+
+@pytest.mark.parametrize("said, expected", [
+    ("cancélela ahora", "cancel_now"),
+    ("solo si tengo otra cita", "new_appointment"),
+    ("no la cancele", "keep"),  # not cancel_now
+    ("ahora no", "unclear"),
+    ("sí", "unclear"),
+])
+def test_cancel_choice_spanish(said, expected):
+    assert cancel_choice(said, "es") == expected
+
+
+@pytest.mark.parametrize("said, expected", [
+    ("sí", "yes"), ("así es", "yes"), ("no", "no"), ("mmm", "unclear"),
+])
+def test_yes_or_no_spanish(said, expected):
+    assert yes_or_no(said, "es") == expected
+
+
+@pytest.mark.parametrize("said, lang, expected", [
+    ("español", "en", True),
+    ("Spanish please", "en", True),
+    ("no hablo inglés", "en", True),
+    ("yes", "en", False),
+    ("English", "es", True),
+    ("sí", "es", False),
+])
+def test_wants_other_language(said, lang, expected):
+    assert wants_other_language(said, lang) == expected
