@@ -1,4 +1,6 @@
 import logging
+import os
+import uuid
 
 from datetime import datetime, time, timedelta
 
@@ -29,7 +31,7 @@ FAKE_CALLS = [
         call_id=5001,
         attempt_number=1,
         call_type="day_prior_confirmation",
-        phone="+18455550100",
+        phone=os.getenv("TEST_PHONE", "+18455550100"),  # your own test phone, from .env only
         language="en-US",
         operator_extension="1100",
         do_not_call_after=FAKE_VISIT - timedelta(hours=1),
@@ -54,7 +56,6 @@ FAKE_CALLS = [
 
 
 @router.get("/calls", response_model=CallBatch)
-
 def get_calls(limit: int = 50):
     """Return the calls the PBX should place now."""
     now = datetime.now().astimezone()
@@ -66,10 +67,17 @@ def get_calls(limit: int = 50):
         # Tell the PBX to stop by the next blocked time, if that comes first.
         stop = next_block(now, blocked)
         calls = [
-            c.model_copy(update={"do_not_call_after": min(c.do_not_call_after, stop)})
+            c.model_copy(update={
+                # A new attempt_id each time, like the real list will have (B7), so you can
+                # run one test call after another without restarting the server.
+                "attempt_id": f"a-test-{uuid.uuid4().hex[:8]}",
+                "do_not_call_after": min(c.do_not_call_after, stop),
+            })
             for c in FAKE_CALLS[:limit]
             if c.do_not_call_after > now  # past its deadline: don't hand it out
         ]
+        for c in calls:
+            _handed_out[c.attempt_id] = c
         log.info("GET /calls: %d call(s) handed out", len(calls))
     return CallBatch(batch_id="test-batch", generated_at=now, calls=calls)
 
@@ -81,10 +89,15 @@ _answers: dict[tuple[str, int], CallAnswer] = {}
 # The call as checked at "dialing": only the visits still due. Moves to the database in B7.
 _checked_calls: dict[str, Call] = {}
 
+# Calls handed out by GET, by attempt_id. Moves to the database in B7.
+_handed_out: dict[str, Call] = {}
+
 
 def find_call(attempt_id: str) -> Call | None:
     if attempt_id in _checked_calls:
         return _checked_calls[attempt_id]
+    if attempt_id in _handed_out:
+        return _handed_out[attempt_id]
     return next((c for c in FAKE_CALLS if c.attempt_id == attempt_id), None)
 
 
