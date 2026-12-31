@@ -1,6 +1,6 @@
 # OmniConnect ↔ PBX Integration: Appointment Confirmation Calls
 
-**API version:** v1, **draft 0.4 for review** (2026-11-29)
+**API version:** v1, **draft 0.5 for review** (2026-12-30)
 **OmniConnect contact:** ygarbuz@refuahhealth.org
 **Audience:** the PBX / telephony team
 
@@ -267,7 +267,7 @@ In words:
 
 ```json
 {
-  "say": "Can you make it to your appointment? Please say confirm, cancel, or reschedule.",
+  "say": "Can you make it to your appointment?",
   "language": "en-US",
   "action": "listen",
   "listen": { "max_silence_seconds": 5, "max_speech_seconds": 15,
@@ -319,7 +319,7 @@ Wording below is illustrative; the actual text always comes from the API. Every 
 **A. The patient confirms**
 | # | PBX POSTs | API answers |
 |---|---|---|
-| 2 | `answered` | say: *"Hello, this is Refuah Health Center calling about Test Patient's appointment with Dr. Example on Monday, November 17 at 9:30 AM, at Refuah Health Twin, 5 Twin Avenue, Spring Valley. Can you make it? Please say confirm, cancel, or reschedule."* · `listen` |
+| 2 | `answered` | say: *"Hi, this is Refuah Health calling to confirm an appointment. Para español, diga español. Test Patient has an appointment with Dr. Example at Refuah Health Twin on Monday, November 17 at 9:30 AM. Can you make it? Please say confirm, cancel, or reschedule."* · `listen` |
 | 3 | `reply` "yes, we'll be there" | say: *"Thank you, the appointment is confirmed. Goodbye."* · `hangup` |
 | 4 | `ended`, outcome `completed` | `none` |
 
@@ -327,7 +327,7 @@ Wording below is illustrative; the actual text always comes from the API. Every 
 | # | PBX POSTs | API answers |
 |---|---|---|
 | 2 | `answered` | (opening, as above) · `listen` |
-| 3 | `reply` "I need to cancel" | say: *"You'd like to cancel your appointment on Monday, November 17 at 9:30 AM. Should we cancel it now, or only once you have a new appointment? Please say cancel now, or new appointment."* · `listen`, hints `cancel now`, `new appointment`, `keep it` |
+| 3 | `reply` "I need to cancel" | say: *"You'd like to cancel your appointment on Monday, November 17 at 9:30 AM. Should we cancel it now, or only once you have a new appointment?"* · `listen`, hints `cancel now`, `new appointment`, `keep it` |
 
 Then one of:
 
@@ -357,6 +357,13 @@ If the answer to the choice is unclear, or the call covers several appointments,
 |---|---|---|
 | 3 | `no_input` | say: *"Sorry, I didn't hear you."* + the question again · `listen` |
 | 4 | `no_input` | say: *"Please hold while I transfer you to a staff member."* · `transfer` |
+
+**E2. "Can you repeat that?" / "What time?"** (any question)
+| # | PBX POSTs | API answers |
+|---|---|---|
+| 3 | `reply` "sorry, what time is it?" | say: *"Sure. Test has an appointment with Dr. Example … at 9:15 AM. Can you make it? Please say confirm, cancel, or reschedule."* · `listen` |
+
+At the cancel questions, the API says "Sure." and that question again (it already has the date). A third request on the same call → `transfer`. For the PBX this is just another `reply` → `listen`: nothing new to build.
 
 **F. Voicemail**
 | # | PBX POSTs | API answers |
@@ -462,6 +469,7 @@ These requests contain **protected health information (PHI)**: names, MRNs, phon
 
 | Version | Date | Change |
 |---|---|---|
+| 0.5 | 2026-12-30 | The cancel question no longer ends with "Please say cancel now, or new appointment", and "Para español, diga español" is said only once, in the opening. New example E2: the patient can ask to hear the appointment again ("can you repeat that?", "what time?"); up to 2 times, then transfer. No change to the PBX's side. |
 | 0.4 | 2026-11-29 | Spanish: on `es-US` calls every `say` is in Spanish. English calls offer "Para español, diga español", so the language can change during the call: use each answer's `language` for the voice and for listening. `transfer_note` starts with `[Spanish]` on Spanish calls. The time read out is `arrival_datetime`, with no separate "arrive by" sentence. Spanish fallback phrase added. |
 | 0.3 | 2026-11-25 | At `dialing`, the API checks each visit in eCW again: skip reasons are now `visit_not_pending` and `status_check_failed` (instead of `appointment_cancelled` and `already_confirmed`). On 2026-11-24: new optional `ai_intent` on `reply`: the PBX's Grok guess, used only for unclear replies to the first question. Cancel now asks once more ("Is that right?") before cancelling; no or unclear → transfer. Earlier in 0.3 (2026-11-23): cancel offers two choices: cancel now (the visit is cancelled) or cancel only once a new appointment is booked (transfer). Reschedule goes straight to an operator. Voicemail has no patient details. Example wording matches the API. |
 | 0.2 | 2026-11-15 | One address, `/api/pbx/v1/calls`, with GET and POST. The pre-dial check is now the `dialing` event, and the final result is the `ended` event. |

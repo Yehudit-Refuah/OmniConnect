@@ -1,19 +1,23 @@
 # OmniConnect: Summary and step-by-step to-do list
 
-*Last updated: 2026-12-22*
+*Last updated: 2026-12-30*
 
 Tick a box (`[ ]` becomes `[x]`) when a step is done. Run all commands in the VS Code terminal (**Terminal → New Terminal**), with the `OmniConnect` folder open (**File → Open Folder**).
 
-> ### 📍 You are here: **section D, waiting for IT**
-> - ✅ B1–B6.5 committed and pushed (`88 passed` then).
-> - ✅ D-a: the connector's core runs whole calls against the API with a pretend phone. `uv run pytest`: `96 passed`. **Not committed yet:** see the commit at the end of D-a.
+> ### 📍 You are here: **B7 (real calls from the database), while IT sets up access**
+> - ✅ B1–B6.5 and D-a committed and pushed.
+> - ✅ D-b: test calls out loud on your PC (speakers + microphone), with the Eva voice.
+> - ✅ New in the conversation (2026-12-30): the shorter question ("Can you make it?"), the Spanish offer said once, and **"say that again" / "what time?"** repeats the appointment (max 2, then an operator). `uv run pytest`: `137 passed`. **Not committed yet:** see the commit at the end of D-b.
+> - 📨 Asked IT for access to the new app server (Remote Desktop + SSMS). **Until then we use the existing SQL Server** (the one with the linked server to eCW), so nothing waits.
 > - 📨 Manager's answers are in section C. The follow-up questions (a–m) are in `STATUS_2026-11-30.md`.
 > - ⚡ **Way of working (since 2026-12-22):** Claude edits the code and runs the tests. You read the changes (VS Code **Source Control** panel), ask about anything unclear, and run the commits yourself.
 >
-> **The order from here (fast path to real testing):**
-> 1. ⏭️ **Commit D-a**, try `run_fake_call.py` yourself, and **send the IT email** (D0) if you haven't.
-> 2. **When IT answers:** D1 (voice + speech-to-text) → D2 (Asterisk calls your phone with a fixed sentence) → D3 (`asterisk_phone.py`: the whole conversation on a real call).
-> 3. **Later:** B7–B9 (eCW), and B5.8 (Grok; it stays off until the BAA anyway).
+> **The order from here:**
+> 1. ⏭️ **B7.1 → B7.5** (see B7). First answer the 3 questions at the top of B7.
+> 2. **When IT answers:** move to the new server (D0), then D1 → D2 → D3 (the first real test call to your phone).
+> 3. B9 (write-back) after approval.
+>
+> **🆕 2026-12-31: Grok now understands every answer** (B5.8, changed plan). Grok is **not** on the PBX: our API calls xAI's API directly (`api.x.ai`). Refuah's BAA with xAI covers it (confirmed). Only the patient's words are sent. Our code still says the approved wording. To turn it on: in `backend/.env` set `XAI_API_KEY=` (your key) and `INTENT_AI_PROVIDER=grok`. `INTENT_AI_MODE=backup` makes calls faster (word lists first).
 
 ---
 
@@ -34,14 +38,14 @@ Tick a box (`[ ]` becomes `[x]`) when a step is done. Run all commands in the VS
 - [x] Fixes from the code review (B6.4)
 - [x] Commit B6.3 + B6.4
 - [x] Spanish calls (B6.5): commit it
-- [ ] Use the PBX's Grok answer for unclear replies (B5.8)
+- [x] Grok understands every answer, at every question (B5.8, built 2026-12-31): turn it on in `.env`
 
 **Decisions and follow-ups (section C)**
 - [x] Manager's answers to the first 10 questions
 - [ ] Note the answers from the 2026-11-30 meeting (questions a–m in `STATUS_2026-11-30.md`)
 - [ ] Optical: which department is left out
 - [ ] Compliance: patients who asked not to be called
-- [ ] Grok BAA covers this use
+- [x] Grok BAA covers this use (confirmed 2026-12-31)
 - [ ] Spanish wording checked by a Spanish speaker
 
 **The phone system: FreePBX (D)**
@@ -68,7 +72,7 @@ Tick a box (`[ ]` becomes `[x]`) when a step is done. Run all commands in the VS
 **OmniConnect** places automatic appointment confirmation calls for Refuah Health. The PBX (FreePBX, which you will set up yourself, see section D) runs the schedule. It fetches the call list from our API (`GET /api/pbx/v1/calls`), calls the patients, and sends back what happened (`POST /api/pbx/v1/calls`). For every POST, our API answers with what to say next and what to do.
 
 **Decisions so far:**
-- Patients answer in their own words. We work out what they meant: simple word matching first, then **Grok's answer from the PBX** for unclear replies. Grok already runs on FreePBX (under Refuah's BAA): with each reply, the PBX sends Grok's guess (`ai_intent`), and our API uses it only when the words are unclear. Our API calls no AI itself, so Claude is removed (B5.8).
+- Patients answer in their own words. **Grok** (xAI's API, called by our API, under Refuah's BAA) works out what they meant at every question; the word lists are the backup if Grok is off or doesn't answer in time. Only the patient's words go to Grok. Our code decides what the call says next (B5.8).
 - Unclear answers go to an operator.
 - Cancel requests: read the appointment back and ask "Should we cancel it now, or only once you have a new appointment?"
   - **Cancel now** → asked once more "Is that right?": yes → the visit is cancelled (**CANCPHONE**) and the call ends; no or unclear → operator.
@@ -735,7 +739,7 @@ git push
 | Anything unclear | `transfer` to an operator |
 | Silence | Ask again once; the second time, `transfer` |
 
-**How a reply is understood:** word lists first, because they're instant and free. Only if the words don't give a clear answer is an AI answer used: from B5.8 on, Grok's guess sent by the PBX (`ai_intent`). B5.1–B5.2 were first built with Claude. If the AI is off, missing, or gives an odd answer, the answer counts as `unclear` and the call goes to an operator. The patient is never stuck, and an operator is always the safe fallback.
+**How a reply is understood (since 2026-12-31):** with `INTENT_AI_PROVIDER=grok`, Grok labels every answer (confirm / cancel / reschedule / repeat / unclear at the first question; cancel now / new appointment / keep at the cancel question; yes / no at the final check). If Grok is off, times out (3 s) or fails, the word lists decide. `INTENT_AI_MODE=backup` asks the word lists first and Grok only when they're unsure (faster). Unclear always goes to an operator, and a cancel still needs a clear "yes" at the final check.
 
 #### B5.1 Install the Claude package and add the settings
 - [x] Done
@@ -1341,6 +1345,7 @@ git push
 1. checks the word lists first (as now). Clear words always win.
 2. only if the words are unclear, uses the PBX's `ai_intent`.
 3. if `ai_intent` is missing or isn't one of the four words, counts the answer as `unclear`, and an operator takes the call.
+- **Note (2026-12-30):** "Say that again" / "what time?" is now handled by the word lists (`wants_repeat`, checked first at every question; at most 2 repeats, then an operator). When building B5.8, consider adding a fifth Grok answer, `repeat`, to the instructions in D3, so Grok can catch repeat requests the word lists miss.
 
 The PBX's answer is used **only for the first question** ("Can you make it?"). The cancel questions still use word lists only.
 
@@ -3046,24 +3051,159 @@ git commit -m "Add Spanish calls; read the arrival time as the appointment time"
 git push
 ```
 
-### B7. Connect to SQL Server
+### B7. Real calls from the database
+- [ ] Done (all of B7.1–B7.5)
+
+**What you get:** real calls built from eCW's morning list instead of the fake call, and every step of every call saved, so a restart loses nothing.
+
+**Where:** for now, the **existing SQL Server** (the one where you run query 02 in SSMS, with the linked server `[ECWNODEAG01]`). Later the tables and the job move to the new app server, and only the server name in `.env` changes.
+
+**Who does what:** Claude writes the code and tests (B7.1–B7.5). You run the SQL files in SSMS, review each step in Source Control, and commit.
+
+#### ❓ Answer these 3 first
+
+| # | Question | Default until you answer |
+|---|---|---|
+| 1 | **Which database** on the existing server gets the tables? | ✅ Answered 2026-12-27: the local database (its name goes in `.env` only) |
+| 2 | **Voicemail:** after leaving one, still retry at 2 PM and 7 PM? | Yes, retry (only "reached a person" counts as done) |
+| 3 | **Several phone numbers** (follow-up f): which one? | Mobile; home if there's no mobile |
+
+#### How it runs every day
+
+```
+8:30  SQL Agent job → stored procedure (query 02 through the linked server)
+        → omni_appointments   (one row per appointment, as eCW showed it at 8:30)
+        → omni_extract_runs   (OK or failed, how many rows)
+
+First PBX GET of the day → Python builds the calls (families, language, provider, extension)
+        → omni_calls + omni_attempts (attempt 1, "ready")
+
+GET /calls      → hands out "ready" attempts (allowlist mode: test patients only)
+POST dialing    → query 04 LIVE on eCW → dial or skip
+POST events     → omni_events (also catches a repeated POST)
+POST ended      → outcome; no answer → attempt 2 at 2 PM, attempt 3 at 7 PM (Fridays: 9 AM only)
+CONFPHONE / CANCPHONE → omni_results (written to eCW later, in B9)
+```
+
+#### The call schedule
+
+Each call is made the day before the visit. If there's no answer, it's tried again later the same day.
+
+| Calling day | Visits called | 1st try | 2nd try | 3rd try |
+|---|---|---|---|---|
+| **Sunday** | Monday's | 9 AM | 2 PM | 7 PM |
+| **Monday** | Tuesday's | 9 AM | 2 PM | 7 PM |
+| **Tuesday** | Wednesday's | 9 AM | 2 PM | 7 PM |
+| **Wednesday** | Thursday's | 9 AM | 2 PM | 7 PM |
+| **Thursday** | Friday's | 9 AM | 2 PM | 7 PM |
+| **Friday** | Saturday's (if any) **and Sunday's** | 9 AM | ❌ | ❌ |
+| **Saturday (Shabbat)** | No calls | ❌ | ❌ | ❌ |
+| **Holiday eve** | The holiday days' **and the day after's** | 9 AM | ❌ | ❌ |
+| **Holiday (Yom Tov)** | No calls | ❌ | ❌ | ❌ |
+
+- **Friday and holiday eves:** calls stop at 12 PM, so there's only one try (answered 2026-12-27).
+- **The latest start time** is still to confirm (follow-up h). The default is 8 PM.
+- **Example:** Pesach on Tuesday and Wednesday. Monday (the eve) calls Tuesday's, Wednesday's and Thursday's visits at 9 AM only. There are no calls on Tuesday or Wednesday.
+- **Phase 2:** SMS (text) reminders, including the same-day reminders for 8–10 AM visits (Q2). They need a texting service with a BAA. Phase 1 is phone calls only.
+
+- **If today's extract failed or is missing, no calls go out.** Better no calls than calls from an old list.
+- **The check right before dialing always reads eCW live** (query 04), never our tables.
+- **No transcripts are saved,** only labels (`confirm`, `cancel`…). The logs still contain no patient data.
+
+#### The tables
+
+The names start with `omni_`, like your `dbo.omni_no_contact_days`.
+
+| Table | One row per | Holds |
+|---|---|---|
+| `omni_extract_runs` | daily extract | time, row count, OK or error |
+| `omni_appointments` | appointment | the 8:30 snapshot from eCW (time, arrival time, provider, site, phone, language) |
+| `omni_calls` | phone number per day | language, operator extension, `do_not_call_after` |
+| `omni_call_appointments` | appointment on a call | which appointments a call covers |
+| `omni_attempts` | try (1–3) | `attempt_id`, status, earliest time, outcome, reason |
+| `omni_events` | POST from the PBX | event, sequence, our answer |
+| `omni_results` | appointment | CONFPHONE / CANCPHONE, and whether it was written to eCW |
+
+---
+
+#### B7.1 Tables + connection
 - [ ] Done
 
-**What you get:** real calls from the day-prior query instead of fake ones, and every event saved.
+**Claude builds:**
+- `db/omni/01_tables.sql`: creates the tables above. It's safe to run twice, since it skips tables that already exist.
+- `backend/app/db.py`: connects with `OMNI_DB_URL` from `.env`. **If `OMNI_DB_URL` is empty, the app keeps using the fake call, exactly as now.**
+- `.env.example` gets `OMNI_DB_URL=` with a placeholder.
 
-**How:**
-1. Add the connection string to `.env` (`OMNI_DB_URL=...`; see `GETTING_STARTED.md` §4, "Settings and secrets").
-2. Create the OmniConnect tables in the local database (`omni` schema): calls, attempts, events, results.
-3. A daily job (APScheduler) runs the day-prior query and fills the calls table.
-   - **Before that, the same job fills the holiday table:** it calls `holiday_days(today, 400)` and inserts each date that isn't in `dbo.omni_no_contact_days` yet. Rows already there are never changed, so staff edits and closures stay. This keeps the next 13 months filled with no one running anything. If the job fails, it logs an error. Later the dashboard shows it.
-   - Check: empty the table on the test database, run the job once, and the upcoming holidays appear.
-4. GET `/calls` reads from the table and reserves the calls; POST saves every event. The duplicate check moves from the dictionary to the database, and so does `_checked_calls` (B6.2).
-   - `current_visits` (B6.2) switches from fake data to `db/ecw/04_visit_status_now.sql`. A skipped call is saved with its reason, and isn't handed out again.
-5. Start in **allowlist mode** (`ALLOWLIST_MODE=true`), so that only test patients are ever handed to the PBX.
+**You do:**
+1. In SSMS, open `db/omni/01_tables.sql`, choose the database (question 1), and run it (**Execute**).
+2. Check that the `omni_` tables appear under **Tables** in Object Explorer (right-click **Refresh**).
+3. In `backend/.env`, add the connection with your Windows login (no password). Fill in the server and database names yourself, and never put them in Git:
+   ```
+   OMNI_DB_URL=mssql+pyodbc://@YOUR_SERVER/YOUR_DATABASE?driver=ODBC+Driver+18+for+SQL+Server&trusted_connection=yes&TrustServerCertificate=yes
+   ```
+   If you get "driver not found", install **ODBC Driver 18 for SQL Server** (ask IT if you don't have the rights).
+
+**Check it worked:** `uv run pytest` all pass, and `uv run python -m app.db` prints `Connected, 7 omni tables found`.
+
+**Commit:** `git commit -m "B7.1: OmniConnect tables and database connection"`
+
+#### B7.2 Build the calls
+- [ ] Done
+
+**Claude builds** `backend/app/calls/build.py`. These are pure rules, tested with fake rows only:
+- **Families:** appointments on the same day with the same phone number become one call (Q10).
+- **The phone:** mobile, else home (question 3).
+- **Language:** Spanish if eCW says so, otherwise English.
+- **Provider:** MD or DO → "Dr. Lastname"; anyone else → the full name (Q9).
+- **Arrival time:** the earlier time read out as the appointment time, only when the query says the patient was told (Q7, Q8).
+- **Operator extension** by site: Main and Twin by department (1100 / 1301), Route 59 7724, Wilson 1160.
+- **`do_not_call_after`:** one hour before the first visit on the call.
+
+**Check it worked:** `uv run pytest`, including the new `tests/test_build_calls.py`.
+
+**Commit:** `git commit -m "B7.2: build calls from appointment rows"`
+
+#### B7.3 GET and POST use the database
+- [ ] Done
+
+**Claude builds** `backend/app/calls/store.py`, and router.py switches to it:
+- **GET `/calls`:** on the first GET of the day, builds the calls from today's extract (B7.2). Then it hands out the "ready" attempts and marks them "handed out", so no attempt goes out twice.
+- **POST:** saves every event and our answer. The repeated-POST check, `_handed_out`, `_checked_calls` and the conversation state all move from memory to the tables.
+- **Retries:** "no answer" (and voicemail, per question 2) creates the next attempt, at 2 PM, then at 7 PM. There are at most 3 tries, and on Fridays only the 9 AM one.
+- **Results:** CONFPHONE / CANCPHONE go into `omni_results` (not written to eCW yet).
+
+**You do:** with `OMNI_DB_URL` set, run `run_fake_call.py` (D-a), then look at `omni_attempts` and `omni_events` in SSMS.
+
+**Check it worked:** `uv run pytest` all pass, and after a fake call you see one attempt and its events in the tables.
+
+**Commit:** `git commit -m "B7.3: hand out calls and save events in the database"`
+
+#### B7.4 Live status check + allowlist
+- [ ] Done
+
+**Claude builds:**
+- `current_visits` (in `eligibility.py`) runs `db/ecw/04_visit_status_now.sql` on eCW, with a short timeout. If that fails, the call is skipped (`status_check_failed`), as now.
+- **`ALLOWLIST_MODE=true`** (the default, in `.env`): GET hands out **only test patients** (`vw_TestPatients`). Turning it off is a decision for the pilot, with approval.
 
 **Check it worked:** with allowlist mode on, GET `/calls` returns only test patients.
 
-**Commit:** `git commit -m "Load calls from SQL Server and save events"`
+**Commit:** `git commit -m "B7.4: live eCW status check and test-patient allowlist"`
+
+#### B7.5 The morning extract
+- [ ] Done
+
+**First (you):** check query 02 against real data, following PLAN.md step 5 (3–5 days, compared with eCW's schedule screen). This is the slowest part. Look at the results only in SSMS: never copy them into the project.
+
+**Claude builds:**
+- `db/omni/02_load_appointments.sql`: query 02 as a stored procedure with `@target_date`, which writes into `omni_appointments` and `omni_extract_runs`. It includes the two PLAN.md fixes (filter out test patients only when allowlist mode is off, and remove the debug filter).
+- `db/omni/03_agent_job.sql`: a SQL Agent job that runs it at 8:30 every day (it skips Shabbat and holidays). Creating SQL Agent jobs may need IT's rights.
+- **Holidays:** the first GET of the day also adds the next 13 months of holidays to `dbo.omni_no_contact_days` (only missing dates; rows already there are never changed).
+
+**You do:** run the procedure by hand for one day, then compare the row count in `omni_extract_runs` with your query 02 count.
+
+**Check it worked:** the counts match, and the next GET builds the calls from them (in allowlist mode, only test patients).
+
+**Commit:** `git commit -m "B7.5: morning extract as a stored procedure and SQL Agent job"`
 
 ### B8. Tests + fake PBX
 - [ ] Done (and keep adding as you go)
@@ -3103,11 +3243,12 @@ git push
 | 10 | Family calls | Same phone number. Call all phone numbers. | Group by phone. "All numbers": follow-up f. | B7 |
 
 **Follow-up questions to send back:**
-- **a. Sunday visits:** Friday calls stop at 12 PM, so the 2 PM and 7 PM retries can't happen. Retry at 11 AM instead, or call on Thursday?
-- **b. Reminders:** for 8–10 AM visits, is the evening reminder a second call on top of the day-before confirmation call? For text-only reminders: does Refuah already use an SMS service with a BAA?
+- **a. Sunday visits:** ✅ Answered 2026-12-27: **one try on Friday** (9 AM), no retries. Built in B7.3 (the Friday rule).
+- **b. Reminders:** ✅ Answered 2026-12-27: **phase 2.** B7 builds only the day-before confirmation calls.
 - **c. Optical** (for you first): in eCW, look at which specialties the query leaves out as "Optical" (`02_day_prior_confirmation_list.sql`). Then reply: "optometry is called; only ___ is left out."
-- **d. Do-not-contact patients:** "call everyone" includes patients who asked not to be called. Ask compliance first: an opt-out request may have to be honored (TCPA). Patients with no working number can't be called. Who should get that list?
-- **e. The note for late and new patients:** where in eCW is "told to come earlier" written (which field, which words)? The query must find it reliably.
+- **d. Do-not-contact patients:** ✅ Answered 2026-12-27: **call all patients.** No opt-out filter in the query. (Patients with no number can't be called; they're kept as FAILEDMSG, see the notes in query 02.)
+- **e. Late and new patients:** partly answered 2026-12-27. Query 02 uses eCW **alerts**, not a note: late = alert 6/79 (10 min earlier for Peds, 15 for Adults/Family ✅). New patients = alert 95/117, but their time isn't moved yet. **To confirm:** does the alert mean they were told to come earlier? If yes, new patients get the same 10/15 minutes (B7.5).
+- **h. Calling hours:** tries at 9 AM, 2 PM, 7 PM (Q3). **To confirm:** the latest time a call may start. Default until then: **8 PM**.
 - **f. "Call all phone numbers":** in which order (cell first?), and do we stop once someone answers? Every number at 9, 2 and 7 could mean 9 calls.
 - **g. Spanish:** who checks the Spanish wording (`texts.py`, B6.5)? Is there a Spanish-speaking extension for transfers, or the same one?
 
@@ -3185,6 +3326,50 @@ git commit -m "Add the PBX connector core with a pretend phone; test phone from 
 git push
 ```
 
+#### D-b. Test calls out loud on your PC ✅ (built by Claude, 2026-12-30)
+- [x] Built (`103 passed`)
+- [ ] You tried it, in English and in Spanish
+
+Like the pretend phone, but you **hear** the call through your speakers and **answer into the microphone**. No PBX needed. Your teammate tested her own project the same way.
+
+```
+pbx_connector/
+  computer_phone.py     say = Eva (English) / Kokoro's Dora (Spanish); listen = microphone + Whisper
+  register_eva.ps1      makes the hidden Windows voice "Eva" usable (once per PC, no admin rights)
+  run_computer_call.py  GET one call from the API and run it on the computer phone
+```
+
+- **Everything runs on your PC:** the voice and Whisper are offline, so nothing you say leaves the computer. Fake data only.
+- **The voice packages** are a separate group (`voice` in `pyproject.toml`). They're installed only when you ask for them, never on the server or FreePBX.
+- **It shows:** how the calls sound, and whether real speech is understood. **It can't show** dialing, voicemail detection or transfers; those still need FreePBX.
+
+**The voices:**
+- **Now (2026-12-31): Grok's Ara** for English and Spanish (`VOICE_EN=grok:ara`, uses `XAI_API_KEY`). Same safety rule as Ava below: fake call only; with a database it switches to Eva / Dora. Samples of all 28 Grok voices: `pbx_connector/voices/samples/grok/`.
+- **Before that: Microsoft Ava** (`en-US-AvaNeural`), the warmest voice we found. It's online: the text goes to Microsoft's free voice service, which has no BAA. So the computer phone uses it **only for the fake call**. As soon as `OMNI_DB_URL` is set in `backend/.env` (real patients), it switches to Eva by itself. Without internet it uses Kokoro. "Refuah" is said as "Refooah".
+- **Eva** (the backup), the voice your teammate uses. Her files come with Windows but are hidden. Run `powershell -ExecutionPolicy Bypass -File register_eva.ps1` once per PC, in the `pbx_connector` folder. It registers Eva for your user only (no admin rights, nothing changed in the system). Without it, English uses Kokoro's Heart.
+- **Spanish: Kokoro's Dora**, natural and offline. The model (about 350 MB) is downloaded once into `pbx_connector/voices/kokoro/`, which Git ignores.
+- **Samples** are in `pbx_connector/voices/samples/` (Eva and the Kokoro voices); click one in VS Code to hear it.
+- **To try another voice**, run e.g. `$env:VOICE_EN="af_bella"` before starting the call. Names ending in `Neural` are Microsoft online voices (`en-US-JennyNeural`, `en-US-EmmaNeural`; fake call only). `$env:VOICE_EN="eva"` goes back to Eva. Names with `_` are Kokoro voices (`af_heart`, `af_bella`, `af_nicole`, `af_sky`…); other names are Windows voices (`eva`, `zira`). `VOICE_ES` is for Spanish, and `$env:KOKORO_SPEED="0.9"` makes Kokoro a little slower.
+- (Piper was tried first, 2026-12-30, and didn't sound friendly enough.)
+- 💡 **Worth noting for D1:** Kokoro could also be the voice on the real calls. It's free, runs on our own server, and patient details never go to a cloud voice service, so no extra BAA is needed. Ask your teammate whether FreePBX can use it.
+
+**Try it (two terminals):**
+1. Terminal 1, `backend` folder: `uv run fastapi dev`
+2. Terminal 2, `pbx_connector` folder: `uv run --project ../backend --group voice python run_computer_call.py`
+   - The first time takes a few minutes: it installs the packages and downloads Whisper (about 460 MB).
+3. Press **Enter** to answer, listen, and speak after `[listening...]`. Stop talking for about a second and it continues. **Say "hang up"** (or Ctrl+C) to end the call. If a call ever gets stuck, click the trash can icon on the terminal (Kill Terminal), open a new one, and start again.
+4. **On Remote Desktop:** turn on the microphone in the Remote Desktop connection settings (**Show Options → Local Resources → Remote audio → Settings → Record from this computer**).
+
+Whisper uses the fast "base" model (about 0.4 s per answer). If it often mishears you, try the bigger model: `$env:WHISPER_MODEL="small"` before step 2. It understands better but takes about 1.3 s.
+
+**Commit:**
+```powershell
+git add -A
+git status          # .env and logs/ must NOT be in the list
+git commit -m "Add a computer phone: hear test calls and answer by microphone"
+git push
+```
+
 #### D0. Find out first (you can do these any time)
 - [ ] FreePBX and Asterisk version (FreePBX admin → **Dashboard**, or ask IT)
 - [ ] Which modules are installed, especially any text-to-speech (**Admin → Module Admin**)
@@ -3195,6 +3380,9 @@ git push
 
 #### D1. Choose the voice and the listening engines
 - [ ] **Text-to-speech** (the voice the patient hears): built-in Flite (free, robotic) or a cloud voice (Azure, Google, AWS; much more natural).
+  - **Favorite now: Grok "Ara"** (xAI text-to-speech, `voice_id` `ara`, English and Spanish). Same xAI account as the answers, but the voice hears the name and appointment, so IT must confirm the xAI BAA covers that too. xAI can also take SIP phone calls directly: worth asking the PBX teammate about.
+  - Before that: Azure "Ava" (en-US-AvaNeural; samples in `pbx_connector/voices/samples/`). The text includes patient details, so IT must confirm that Refuah's Microsoft BAA covers Azure Speech.
+  - **Pronunciation:** "Refuah" must sound like the spelling "Refooah" (English only). In Azure this goes in a pronunciation list (a "lexicon"), set up once on the PBX side. The computer phone already does this (`PRONOUNCE_EN` in `computer_phone.py`).
 - [ ] **Speech-to-text** (turning the patient's reply into text): first check whether the **Grok setup already on FreePBX** can do it (Refuah has a Grok BAA). Other choices: **local Whisper** on our own server (no data leaves; needs a stronger server) or another **cloud** service (Azure, Google, AWS). ⚠️ The patient's voice is patient data, so **any cloud service needs a BAA**. Ask IT/compliance.
 - [ ] Both must support **English and Spanish**.
 - [ ] **The language can change during a call** (the patient says "español", B6.5). Use the `language` of **each answer** for the voice and for listening to the next reply, not only the call's `language`.
@@ -3223,7 +3411,7 @@ git push
 - [ ] Voicemail: use `AMD` to detect a machine, then POST `voicemail` and play the answer.
 
 #### D4. The connector: getting the calls
-- [ ] On the schedule (e.g. 9:00 AM, 2:00 PM, 6:00 PM), GET `/calls` with the API key, and for each call tell Asterisk to dial it.
+- [ ] On the schedule (9:00 AM, 2:00 PM, 7:00 PM; Fridays and holiday eves 9:00 AM only; see "The call schedule" in B7), GET `/calls` with the API key, and for each call tell Asterisk to dial it.
 - [ ] Respect `do_not_call_after`, and POST `dialing` before each call (the API may answer `skip`).
 - [ ] Keep the API key in a settings file on the FreePBX server, never in the code (same rule as `.env`).
 

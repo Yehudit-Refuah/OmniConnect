@@ -23,7 +23,17 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.5",
 ]
+voice = [
+    "edge-tts>=7.4.3",
+    "faster-whisper>=1.2.1",
+    "kokoro-onnx>=0.7.0",
+    "pywin32>=312 ; sys_platform == 'win32'",
+    "sounddevice>=0.5.6",
+]
 
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.uv]
+link-mode = "copy"  # this PC: avoids "file in use" errors while installing

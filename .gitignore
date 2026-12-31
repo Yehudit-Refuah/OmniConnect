@@ -22,3 +22,6 @@ exports/
 # Log files (they stay on the server)
 logs/
 *.log
+
+# Downloaded voice files for the computer phone (large, re-downloadable)
+pbx_connector/voices/

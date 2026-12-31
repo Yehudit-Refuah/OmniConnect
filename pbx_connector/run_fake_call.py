@@ -27,6 +27,11 @@ def read_env(path):
 
 
 def main():
+    run_one(ConsolePhone())
+
+
+def run_one(phone):
+    """GET one call from the API and run it on this phone (also used by run_computer_call.py)."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     env = read_env(Path(__file__).resolve().parent.parent / "backend" / ".env")
     api = OmniApi(os.getenv("OMNI_API_URL") or env.get("OMNI_API_URL", "http://127.0.0.1:8000"),
@@ -39,7 +44,7 @@ def main():
     if not calls:
         print("No calls right now (Shabbat, a holiday, or after 12 PM on a Friday or eve).")
         return
-    outcome = run_call(api, ConsolePhone(), calls[0])
+    outcome = run_call(api, phone, calls[0])
     print("\nThe call ended. Outcome sent to the API: %s" % outcome)
 
 

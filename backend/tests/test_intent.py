@@ -33,6 +33,14 @@ def test_match_words(said, expected):
     ("never mind I can make it", "keep"),
     ("yes", "unclear"),  # doesn't say which choice -> operator
     ("not now", "unclear"),
+    ("your appointment", "new_appointment"),
+    ("Appointment.", "new_appointment"),
+    ("cancel the appointment now", "cancel_now"),
+    ("now", "cancel_now"),
+    ("right now please", "cancel_now"),
+    ("when I get a new one", "new_appointment"),
+    ("only once I have a new one", "new_appointment"),
+    ("wait", "new_appointment"),
 ])
 def test_cancel_choice(said, expected):
     assert cancel_choice(said) == expected
@@ -66,6 +74,9 @@ def test_match_words_spanish(said, expected):
     ("solo si tengo otra cita", "new_appointment"),
     ("no la cancele", "keep"),  # not cancel_now
     ("ahora no", "unclear"),
+    ("ahora", "cancel_now"),
+    ("cuando tenga otra", "new_appointment"),
+    ("espere", "new_appointment"),
     ("sí", "unclear"),
 ])
 def test_cancel_choice_spanish(said, expected):

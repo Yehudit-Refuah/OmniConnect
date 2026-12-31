@@ -13,9 +13,22 @@ from fastapi import FastAPI, Request  # noqa: E402
 
 from app.pbx.router import router as pbx_router  # noqa: E402
 
+from contextlib import asynccontextmanager  # noqa: E402
+from threading import Thread  # noqa: E402
+
+from app.conversation.intent import warm_up_grok  # noqa: E402
+
 log = logging.getLogger(__name__)
 
-app = FastAPI(title="OmniConnect API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Get Grok ready in the background, so the first patient's answer isn't slow.
+    Thread(target=warm_up_grok, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="OmniConnect API", lifespan=lifespan)
 app.include_router(pbx_router)
 
 SLOW_MS = 2000  # the PBX waits about 4 seconds for an answer during a call

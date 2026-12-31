@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniConnect: How the Parts Fit Together</title>
+<style>
+  :root {
+    --pbx: #2563eb;  --pbx-bg: #eff6ff;
+    --api: #7c3aed;  --api-bg: #f5f3ff;
+    --ai:  #059669;  --ai-bg:  #ecfdf5;
+    --pat: #475569;  --pat-bg: #f1f5f9;
+    --plan: #94a3b8; --plan-bg: #f8fafc;
+    --ink: #0f172a;  --muted: #64748b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 48px; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+         color: var(--ink); background: #f8fafc; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  header h1 { margin: 0 0 4px; font-size: 26px; }
+  header p { margin: 0; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 20px 0 16px; font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 14px; border-radius: 4px; border: 2px solid; display: inline-block; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px;
+          box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
+  .card h2 { margin: 0 0 14px; font-size: 17px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  .h { font-size: 17px; font-weight: 700; }
+  .t { font-size: 13.5px; fill: #334155; }
+  .s { font-size: 12px; fill: #64748b; }
+  .lbl { font-size: 12.5px; font-weight: 600; fill: #334155; }
+  .box { filter: drop-shadow(0 1px 2px rgba(15, 23, 42, .12)); }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 24px; }
+  .step { border-radius: 12px; padding: 14px; border: 2px solid; background: #fff; }
+  .step b { display: block; font-size: 15px; margin-bottom: 4px; }
+  .step small { color: var(--muted); font-size: 12.5px; line-height: 1.45; display: block; }
+  .c-pbx { border-color: var(--pbx); background: var(--pbx-bg); }
+  .c-api { border-color: var(--api); background: var(--api-bg); }
+  .c-ai  { border-color: var(--ai);  background: var(--ai-bg); }
+  footer { margin-top: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  @media (max-width: 900px) { .steps { grid-template-columns: 1fr 1fr; } }
+  @page { size: letter landscape; margin: 10mm; }
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { background: #fff; padding: 0; }
+    .card { box-shadow: none; padding: 8px; break-inside: avoid; }
+    svg .box { filter: none; }
+    .card + .card { break-before: page; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>OmniConnect: how the parts fit together</h1>
+    <p>Appointment confirmation calls for Refuah Health. Grok is <b>not</b> part of FreePBX: our API calls xAI's Grok directly.</p>
+  </header>
+
+  <div class="legend">
+    <span><i class="sw" style="border-color:var(--pbx);background:var(--pbx-bg)"></i>FreePBX (PBX teammate)</span>
+    <span><i class="sw" style="border-color:var(--api);background:var(--api-bg)"></i>OmniConnect API (built)</span>
+    <span><i class="sw" style="border-color:var(--ai);background:var(--ai-bg)"></i>Grok on xAI's API (working)</span>
+    <span><i class="sw" style="border-color:var(--plan);background:var(--plan-bg);border-style:dashed"></i>Planned</span>
+  </div>
+
+  <div class="card">
+    <h2>The system</h2>
+    <svg viewBox="0 75 1200 715" role="img" aria-label="OmniConnect system diagram">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+        </marker>
+        <marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#059669"/>
+        </marker>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+        </marker>
+      </defs>
+
+      <!-- Patient -->
+      <rect class="box" x="20" y="300" width="160" height="120" rx="14" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+      <text class="h" x="100" y="340" text-anchor="middle">📞 Patient</text>
+      <text class="t" x="100" y="364" text-anchor="middle">answers the phone</text>
+      <text class="t" x="100" y="384" text-anchor="middle">and talks normally</text>
+      <text class="s" x="100" y="405" text-anchor="middle">English or Spanish</text>
+
+      <!-- FreePBX -->
+      <rect class="box" x="240" y="200" width="270" height="320" rx="16" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
+      <text class="h" x="375" y="235" text-anchor="middle" fill="#1d4ed8">☎️ FreePBX</text>
+      <text class="s" x="375" y="255" text-anchor="middle">Refuah's phone system · PBX teammate</text>
+      <text class="t" x="262" y="292">• Dials the patients on the list</text>
+      <text class="t" x="262" y="318">• Speaks our text in a voice</text>
+      <text class="t" x="262" y="344">• Turns the patient's answer</text>
+      <text class="t" x="276" y="362">into text</text>
+      <text class="t" x="262" y="388">• Sends that text to our API</text>
+      <text class="t" x="262" y="414">• Does what the API says:</text>
+      <text class="t" x="276" y="432">listen, hang up, or transfer</text>
+      <text class="t" x="262" y="458">• Leaves a voicemail</text>
+      <text class="s" x="262" y="500">No Grok and no business rules here</text>
+
+      <!-- API -->
+      <rect class="box" x="580" y="110" width="300" height="500" rx="16" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.5"/>
+      <text class="h" x="730" y="145" text-anchor="middle" fill="#6d28d9">⚙️ OmniConnect API</text>
+      <text class="s" x="730" y="165" text-anchor="middle">Python · FastAPI · the brain of the call</text>
+
+      <rect x="600" y="182" width="260" height="62" rx="10" fill="#fff" stroke="#c4b5fd"/>
+      <text class="lbl" x="614" y="206">GET /api/pbx/v1/calls</text>
+      <text class="s" x="614" y="226">who to call, and when</text>
+
+      <rect x="600" y="256" width="260" height="62" rx="10" fill="#fff" stroke="#c4b5fd"/>
+      <text class="lbl" x="614" y="280">POST /api/pbx/v1/calls</text>
+      <text class="s" x="614" y="300">the answer in → say + language + action out</text>
+
+      <rect x="600" y="330" width="260" height="78" rx="10" fill="#fff" stroke="#c4b5fd"/>
+      <text class="lbl" x="614" y="354">Conversation</text>
+      <text class="s" x="614" y="374">confirm · cancel (asks again) · reschedule</text>
+      <text class="s" x="614" y="392">repeat · Spanish · families · operator</text>
+
+      <rect x="600" y="420" width="260" height="62" rx="10" fill="#fff" stroke="#c4b5fd"/>
+      <text class="lbl" x="614" y="444">Call rules</text>
+      <text class="s" x="614" y="464">9 AM · 2 PM · 7 PM · no Shabbat / Yom Tov</text>
+
+      <rect x="600" y="494" width="260" height="62" rx="10" fill="#fff" stroke="#c4b5fd"/>
+      <text class="lbl" x="614" y="518">Security</text>
+      <text class="s" x="614" y="538">API key + allowed IPs · HTTPS on the server</text>
+
+      <text class="s" x="730" y="586" text-anchor="middle">Logs: call ID and labels only, no patient data</text>
+
+      <!-- SQL Server -->
+      <rect class="box" x="960" y="90" width="220" height="110" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5"/>
+      <text class="h" x="1070" y="124" text-anchor="middle">🗄️ SQL Server</text>
+      <text class="t" x="1070" y="148" text-anchor="middle">tomorrow's visits</text>
+      <text class="t" x="1070" y="166" text-anchor="middle">(day-prior query)</text>
+      <text class="s" x="1070" y="188" text-anchor="middle">planned · B7</text>
+
+      <!-- Grok -->
+      <rect class="box" x="960" y="250" width="220" height="190" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="3"/>
+      <rect x="1112" y="238" width="58" height="24" rx="12" fill="#059669"/>
+      <text x="1141" y="255" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">NEW</text>
+      <text class="h" x="1070" y="285" text-anchor="middle" fill="#047857">🤖 Grok</text>
+      <text class="s" x="1070" y="305" text-anchor="middle">xAI's own API · api.x.ai</text>
+      <text class="t" x="1070" y="334" text-anchor="middle">works out what the</text>
+      <text class="t" x="1070" y="352" text-anchor="middle">patient meant</text>
+      <text class="s" x="1070" y="378" text-anchor="middle">gets the answer text only:</text>
+      <text class="s" x="1070" y="396" text-anchor="middle">no name, phone, MRN or visit</text>
+      <text class="s" x="1070" y="420" text-anchor="middle">BAA confirmed · about 0.5 s</text>
+
+      <!-- eCW -->
+      <rect class="box" x="960" y="490" width="220" height="110" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5"/>
+      <text class="h" x="1070" y="524" text-anchor="middle">🏥 eCW</text>
+      <text class="t" x="1070" y="548" text-anchor="middle">CONFPHONE / CANCPHONE</text>
+      <text class="s" x="1070" y="570" text-anchor="middle">planned · B9 · needs approval</text>
+
+      <!-- Staff -->
+      <rect class="box" x="275" y="590" width="200" height="90" rx="14" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+      <text class="h" x="375" y="624" text-anchor="middle">🧑‍💼 Staff</text>
+      <text class="t" x="375" y="646" text-anchor="middle">reschedules, cancels,</text>
+      <text class="t" x="375" y="664" text-anchor="middle">helps when unclear</text>
+
+      <!-- Arrows: patient <-> PBX -->
+      <line x1="182" y1="345" x2="236" y2="345" stroke="#475569" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <text class="s" x="209" y="335" text-anchor="middle">call</text>
+
+      <!-- PBX <-> API -->
+      <line x1="512" y1="213" x2="576" y2="213" stroke="#475569" stroke-width="2" marker-end="url(#ar)"/>
+      <text class="s" x="544" y="203" text-anchor="middle">GET</text>
+      <line x1="512" y1="278" x2="576" y2="278" stroke="#475569" stroke-width="2" marker-end="url(#ar)"/>
+      <text class="s" x="544" y="268" text-anchor="middle">answer text</text>
+      <line x1="576" y1="304" x2="512" y2="304" stroke="#475569" stroke-width="2" marker-end="url(#ar)"/>
+      <text class="s" x="544" y="324" text-anchor="middle">say+action</text>
+
+      <!-- PBX -> staff -->
+      <line x1="375" y1="522" x2="375" y2="586" stroke="#475569" stroke-width="2" marker-end="url(#ar)"/>
+      <text class="s" x="383" y="560">transfer</text>
+
+      <!-- SQL -> API -->
+      <path d="M958,145 C920,145 910,200 864,205" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+      <text class="s" x="905" y="140" text-anchor="middle">visits</text>
+
+      <!-- API <-> Grok -->
+      <line x1="862" y1="330" x2="956" y2="330" stroke="#059669" stroke-width="2.5" marker-end="url(#arg)"/>
+      <text class="s" x="920" y="320" text-anchor="middle" fill="#047857">answer text</text>
+      <line x1="956" y1="362" x2="862" y2="362" stroke="#059669" stroke-width="2.5" marker-end="url(#arg)"/>
+      <text class="s" x="920" y="380" text-anchor="middle" fill="#047857">"confirm"</text>
+
+      <!-- API -> eCW -->
+      <path d="M882,540 C915,540 925,545 956,545" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+      <text class="s" x="918" y="530" text-anchor="middle">result</text>
+
+      <!-- What changed -->
+      <rect x="580" y="645" width="600" height="135" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+      <text class="lbl" x="600" y="672" font-size="14">What changed</text>
+      <text class="s" x="600" y="700">Before (the plan):</text>
+      <text class="t" x="720" y="700">FreePBX</text>
+      <line x1="782" y1="696" x2="842" y2="696" stroke="#dc2626" stroke-width="2" marker-end="url(#arr)"/>
+      <text class="t" x="850" y="700">Grok</text>
+      <line x1="715" y1="687" x2="892" y2="706" stroke="#dc2626" stroke-width="2"/>
+      <text class="s" x="904" y="700" fill="#dc2626">Grok isn't on the PBX</text>
+      <text class="s" x="600" y="732">Now:</text>
+      <text class="t" x="720" y="732">OmniConnect API</text>
+      <line x1="830" y1="728" x2="890" y2="728" stroke="#059669" stroke-width="2.5" marker-end="url(#arg)"/>
+      <text class="t" x="898" y="732">Grok (api.x.ai)</text>
+      <text class="s" x="600" y="762">If Grok is slow (over 3 s) or down, the API's own word lists decide, so a call never waits on Grok.</text>
+
+      <!-- Testing -->
+      <rect x="20" y="645" width="200" height="135" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+      <text class="lbl" x="36" y="672" font-size="14">💻 Testing today</text>
+      <text class="s" x="36" y="698">The computer phone plays</text>
+      <text class="s" x="36" y="716">the PBX's part on a PC:</text>
+      <text class="s" x="36" y="734">speakers + microphone,</text>
+      <text class="s" x="36" y="752">fake test patient only</text>
+    </svg>
+  </div>
+
+  <div class="card" style="margin-top:24px">
+    <h2>One call, step by step</h2>
+    <div class="steps">
+      <div class="step c-api"><b>1. The list</b><small>FreePBX asks the API who to call (GET). The API follows the call rules: the right times, no Shabbat or Yom Tov.</small></div>
+      <div class="step c-pbx"><b>2. The call</b><small>FreePBX dials and speaks the API's greeting: "Hi, this is Refuah Health calling to confirm an appointment…"</small></div>
+      <div class="step c-pbx"><b>3. The answer</b><small>The patient answers. FreePBX turns the speech into text and sends it to the API (POST).</small></div>
+      <div class="step c-ai"><b>4. What it means</b><small>The API sends only that text to Grok, which says confirm, cancel, reschedule, repeat or unclear. The word lists are the backup.</small></div>
+      <div class="step c-api"><b>5. The next step</b><small>The API replies with what to say and do: listen again, hang up, or transfer to staff.</small></div>
+    </div>
+  </div>
+
+  <footer>
+    Grok's BAA covers the patient's answer text only. A Grok or Azure <b>voice</b> on real calls would hear names and appointments, so IT must confirm the BAA covers that first.
+    The example wording uses fake test data only. Generated from the OmniConnect project, December 31, 2026.
+  </footer>
+</div>
+</body>
+</html>
